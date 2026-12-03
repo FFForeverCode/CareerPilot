@@ -1,0 +1,34 @@
+server:
+  port: 8080
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: careerpilot
+  datasource:
+    url: jdbc:sqlite:career.db
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      pool-name: career-sqlite
+      maximum-pool-size: 1
+      connection-init-sql: PRAGMA foreign_keys = ON
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:db/career_schema.sql
+      data-locations: classpath:db/career_seed.sql
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate.dialect: org.hibernate.community.dialect.SQLiteDialect
+
+careerpilot:
+  jwt:
+    secret: ${CAREERPILOT_JWT_SECRET:careerpilot-dev-jwt-secret-change-me-32b}
+    expire-hours: 8

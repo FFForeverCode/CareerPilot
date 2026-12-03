@@ -3,6 +3,10 @@
 __pycache__/
 *.pyc
 career.db
+career.db-wal
+career.db-shm
+backend/target/
+backend/*.db
 .env
 .env.*
 .env.local

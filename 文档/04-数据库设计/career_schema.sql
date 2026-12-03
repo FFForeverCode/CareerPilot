@@ -216,12 +216,13 @@ CREATE TABLE IF NOT EXISTS sys_config (
 
 -- ============================================================
 -- 14. operation_log 关键操作日志（只增不改；没有聊天正文字段）
---     只记录：登录、重置密码、生成方案、删除方案、改题目、改方向、改参数
+--     业务动作：登录、重置密码、生成方案、删除方案、改题目、改方向、改参数
+--     另有「拒绝」：越权 403 时记一条，仍不保存聊天正文（需求要求写拒绝日志，原 7 种动作写不进去）
 -- ============================================================
 CREATE TABLE IF NOT EXISTS operation_log (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id     INTEGER REFERENCES sys_user (id) ON DELETE SET NULL,
-  action      TEXT    NOT NULL CHECK (action IN ('登录', '重置密码', '生成方案', '删除方案', '改题目', '改方向', '改参数')),
+  action      TEXT    NOT NULL CHECK (action IN ('登录', '重置密码', '生成方案', '删除方案', '改题目', '改方向', '改参数', '拒绝')),
   target_type TEXT,
   target_id   TEXT,
   client_ip   TEXT,
