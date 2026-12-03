@@ -149,38 +149,32 @@ AI智能体可根据用户职业档案和岗位信息调用相关业务工具，
 
 开发、联调和测试以 `文档/01-需求定义/需求定义书-开发周期节奏.md` 为准。课程提交仍用同目录的 Word。改功能先改需求基线，再改矩阵、测试用例和代码。
 
-## 当前进度
+## 运行与演示
 
-| 项 | 状态 | 位置 |
-| --- | --- | --- |
-| 页面原型 | 已完成（2026-11-11） | `prototype/` |
-| 数据库设计 | 已完成（2026-11-12），本机 SQLite 建库与验收查询验证通过 | `文档/04-数据库设计/` |
-| Vue 3 前端 | 进行中（2026-11-20）：12 路由假数据可点；全量 API 门面；矩阵图 1～13 截图素材已齐 | `frontend/`、`frontend/screenshots/` |
-| 接口说明 | V0.2（能力合同 + 前端封装对照，含 admin/teacher） | `文档/05-接口设计/接口说明.md` |
-| Spring Boot 工程 | 进行中（2026-12-03）：API-01～16 已实现；`mvn test` 通过 | `backend/` |
-| 运行时 `career.db` | 启动时按脚本生成，删掉后重启会重建 | 后端工作目录 `career.db` |
-| 前端接真实接口 | 未开始 | `frontend/src/api` 仍走 mock |
+页面走查和后端接口验收可以分开做。页面仍使用 `frontend/src/mock/` 里的假数据；Spring Boot 在 `backend/` 独立提供接口。两套账号的学号相同，密码不同，演示时按下面的表选用。密码只写在本文，不要写到网页上。
 
-后端需要 JDK 17 和 Maven。在 `backend` 目录执行：
+| 角色 | 学号 | 页面密码 | 后端密码 |
+| --- | --- | --- | --- |
+| 管理员 | 20230000001 | Adm123456 | Admin123456 |
+| 老师 | 20230009001 | Tea123456 | Teacher123456 |
+| 学生 | 20230001001 | Stu123456 | Student123456 |
 
-```powershell
-mvn test
-mvn spring-boot:run
-```
+连续输错 5 次会锁定 15 分钟。演示时直接使用上表密码。
 
-服务监听 `http://localhost:8080`。数据库文件是该目录下的 `career.db`。删掉这个文件再启动，会按 `backend/src/main/resources/db/` 里的脚本重新建表并写入种子。
+### 环境
 
-演示账号（密码不要写到网页上）：
+| 部分 | 要求 |
+| --- | --- |
+| 页面 | Node.js 18 及以上 |
+| 后端 | JDK 17、Maven 3.9。`JAVA_HOME` 指向 JDK 17 |
+| 数据库 | 不单独安装。启动后端后在 `backend/career.db` 生成 |
+| 模型 | 可选。环境变量 `CAREERPILOT_API_KEY`。不设置时用模拟回复演示 |
 
-| 角色 | 学号 | 密码 |
-| --- | --- | --- |
-| 管理员 | 20230000001 | Admin123456 |
-| 老师 | 20230009001 | Teacher123456 |
-| 学生 | 20230001001 | Student123456 |
+PowerShell 若提示禁止运行脚本，用 `npm.cmd`，不要用 `npm`。
 
-模型密钥用环境变量 `CAREERPILOT_API_KEY`。不设置时，注册、档案和测评仍可用；对话要在管理参数里打开模拟回复。可选环境变量 `CAREERPILOT_JWT_SECRET` 用来签发登录令牌，不设置时使用开发默认值。
+### 1. 页面演示
 
-前端启动（PowerShell 若禁脚本请用 `npm.cmd`）：
+这条路径不访问 Spring Boot。适合走查 12 个路由和截图。
 
 ```powershell
 cd frontend
@@ -188,7 +182,108 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-演示账号见 `frontend/README.md`。走查清单：`frontend/tools/walkthrough-checklist.md`。截图对照：`frontend/screenshots/README.md`。快捷登录：`/login?demo=student|teacher|admin`。
+浏览器打开 http://127.0.0.1:5173 。
+
+1. 打开 http://127.0.0.1:5173/login?demo=admin ，进入「参数」，地址是 `/admin/ops?tab=config`。打开「模拟回复」并保存。参数页没有密钥输入框。
+2. 退出后打开 http://127.0.0.1:5173/login?demo=student 。
+3. 首页查看教学演示公告。
+4. 打开「档案」。演示学生的姓名、年级、专业、去向已经齐全。
+5. 打开「测评」提交一次，在结果页查看前两型和免责声明。
+6. 打开「方向」，查看推荐理由。页面不出现薪资。
+7. 打开「对话」，发送一条规划问题。回复上方应出现黄条「当前为模拟回复，不是模型生成。」
+8. 在对话页生成方案，打开方案详情。正文含【当前情况】【可选方向】【在校安排】【待确认问题】。用浏览器打印，预览时不出现侧栏。
+9. 退出后打开 http://127.0.0.1:5173/login?demo=teacher ，再打开 http://127.0.0.1:5173/teacher/students?studentId=1 。可以查看方案并写评语，页面上没有「查看对话」。
+10. 再用管理员打开「统计」，确认四个数字卡片。
+
+更细的勾选表在 `frontend/tools/walkthrough-checklist.md`。截图对照在 `frontend/screenshots/README.md`。
+
+### 2. 后端接口演示
+
+另开一个终端，在 `backend` 目录启动。数据库文件生成在这个目录，不要在仓库根目录启动。
+
+```powershell
+cd backend
+mvn test
+mvn spring-boot:run
+```
+
+`mvn test` 通过后再启动。服务地址是 http://localhost:8080 。若这个端口已被占用，启动时加上参数 `--server.port=18080`，并把下面地址里的 `8080` 改成同一端口。启动日志出现后，再开一个 PowerShell 做下面的请求。
+
+先用管理员登录，打开模拟回复，并查看统计：
+
+```powershell
+$admin = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login -ContentType "application/json; charset=utf-8" -Body '{"studentNo":"20230000001","password":"Admin123456"}'
+$adminHeaders = @{ Authorization = "Bearer $($admin.data.token)" }
+Invoke-RestMethod -Uri http://localhost:8080/api/admin/stats -Headers $adminHeaders
+$config = '{"apiUrl":"https://api.example.com/v1/chat","modelName":"demo-chat-model","timeoutSeconds":30,"assistantOn":true,"mockOn":true,"disclaimer":"内容仅供规划参考，不代表学校官方意见。"}'
+Invoke-RestMethod -Method Put -Uri http://localhost:8080/api/admin/config -Headers $adminHeaders -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($config))
+```
+
+刚建好的库在这一步应看到：学生 1、档案完成 1、已测评 0、方案 0。参数返回体里没有密钥字段。`mockOn` 应为 `true`。
+
+再用学生走主链路。种子里的学生档案已经完成，还没有测评记录，所以要先提交 24 题，再对话和生成方案。下面把 24 题都选 A，只为演示计分和推荐：
+
+```powershell
+$student = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login -ContentType "application/json; charset=utf-8" -Body '{"studentNo":"20230001001","password":"Student123456"}'
+$studentHeaders = @{ Authorization = "Bearer $($student.data.token)" }
+Invoke-RestMethod -Uri http://localhost:8080/api/profile -Headers $studentHeaders
+$picks = @{}
+1..24 | ForEach-Object { $picks["$_"] = "A" }
+$submit = @{ answers = $picks } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/assessment/submit -Headers $studentHeaders -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($submit))
+Invoke-RestMethod -Uri http://localhost:8080/api/directions/recommend -Headers $studentHeaders
+$session = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/chat/sessions -Headers $studentHeaders -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes('{"title":"演示对话"}'))
+$message = '{"content":"我想了解考研和在校安排。"}'
+$reply = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/chat/sessions/$($session.data.id)/messages" -Headers $studentHeaders -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($message))
+$reply.data.mock
+$reply.data.mockBanner
+$plan = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/plans -Headers $studentHeaders -ContentType "application/json; charset=utf-8" -Body "{}"
+$detail = Invoke-RestMethod -Uri "http://localhost:8080/api/plans/$($plan.data.id)" -Headers $studentHeaders
+$detail.data.content
+```
+
+预期：档案里的 `phoneMasked` 为 `138****1234`；推荐方向包含「计算机升学」「软件开发」「先补基础」；`mock` 为 `true`，黄条原文是「当前为模拟回复，不是模型生成。」；随后查询到的方案正文包含四个规定标题。生成接口本身只返回方案编号和来源 `mock`。
+
+老师查看该学生的方案。种子学生的用户编号是 3：
+
+```powershell
+$teacher = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login -ContentType "application/json; charset=utf-8" -Body '{"studentNo":"20230009001","password":"Teacher123456"}'
+$teacherHeaders = @{ Authorization = "Bearer $($teacher.data.token)" }
+Invoke-RestMethod -Uri "http://localhost:8080/api/teacher/students/3/plans" -Headers $teacherHeaders
+$comment = '{"content":"建议把专业课复习计划写具体。","confirm":false}'
+Invoke-RestMethod -Method Put -Uri "http://localhost:8080/api/plans/$($plan.data.id)/comment" -Headers $teacherHeaders -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($comment))
+```
+
+老师请求学生对话接口会得到 403。学生请求 `/api/admin/stats` 也会得到 403。
+
+### 3. 删库重建
+
+停掉后端进程，在 `backend` 目录删除 `career.db`、`career.db-wal`、`career.db-shm`，再执行 `mvn spring-boot:run`。启动后应重新出现 14 张表、24 道题、8 个方向、教学演示公告和上表三个后端账号。模拟回复会恢复为关闭，演示对话前需要再打开一次。含真实对话的数据库文件不要提交。
+
+### 4. 改用真实模型
+
+在启动后端的终端设置环境变量后再启动：
+
+```powershell
+$env:CAREERPILOT_API_KEY = "你的密钥"
+mvn spring-boot:run
+```
+
+管理员把模拟回复关掉并保存后，学生再发一条对话。密钥不要写入仓库、网页或参数接口。没有密钥且模拟回复关闭时，这一条对话不会入库；注册、档案和测评仍可使用。可选环境变量 `CAREERPILOT_JWT_SECRET` 用于签发登录令牌，不设置时使用开发默认值。
+
+## 当前进度
+
+| 项 | 状态 | 位置 |
+| --- | --- | --- |
+| 页面原型 | 已完成（2026-11-11） | `prototype/` |
+| 数据库设计 | 已完成（2026-11-12），本机 SQLite 建库与验收查询验证通过 | `文档/04-数据库设计/` |
+| Vue 3 前端 | 进行中（2026-11-20）：12 路由假数据可点；全量 API 门面；矩阵图 1～13 截图素材已齐 | `frontend/`、`frontend/screenshots/` |
+| 接口说明 | V0.3（后端已按路径实现；前端门面仍走 mock） | `文档/05-接口设计/接口说明.md` |
+| Spring Boot 工程 | 进行中（2026-12-03）：API-01～16 已实现；`mvn test` 通过 | `backend/` |
+| 运行时 `career.db` | 启动时按脚本生成，删掉后重启会重建 | 后端工作目录 `career.db` |
+| 前端接真实接口 | 未开始 | `frontend/src/api` 仍走 mock |
+
+启动命令、两套演示账号和逐步点击、接口请求见上文「运行与演示」。
 
 ## 仓库
 
