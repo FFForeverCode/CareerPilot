@@ -29,6 +29,7 @@ public class CareerModelClient {
                     .baseUrl(Rules.normalizeModelBase(apiUrl))
                     .modelName(modelName)
                     .timeout(Duration.ofSeconds(timeoutSeconds))
+                    .maxRetries(0)
                     .logRequests(false)
                     .logResponses(false)
                     .build();

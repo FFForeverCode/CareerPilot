@@ -1,5 +1,7 @@
 package com.careerpilot.web;
 
+import com.careerpilot.ai.CareerModelClient;
+import com.careerpilot.common.ApiException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -9,18 +11,29 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,6 +63,9 @@ class ApiFlowTest {
 
     @Autowired
     private ObjectMapper json;
+
+    @MockitoSpyBean
+    private CareerModelClient modelClient;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -209,6 +225,64 @@ class ApiFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"apiUrl\":\"https://api.example.com/v1/chat\",\"modelName\":\"demo-chat-model\",\"timeoutSeconds\":30,\"assistantOn\":true,\"mockOn\":false,\"disclaimer\":\"内容仅供规划参考，不代表学校官方意见。\"}"))
                 .andExpect(jsonPath("$.data.mockOn").value(false));
+    }
+
+    @Test
+    void modelFailuresDoNotBlockOtherRequestsOrSavePartialData() throws Exception {
+        String token = login(registerStudent(), "Stu123456");
+        String auth = "Bearer " + token;
+        mvc.perform(put("/api/profile").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"测试学生\",\"grade\":\"大三\",\"major\":\"软件工程\",\"preference\":\"考研\"}"))
+                .andExpect(jsonPath("$.data.completeFlag").value(1));
+        JsonNode questions = read(mvc.perform(get("/api/assessment/questions").header("Authorization", auth))
+                .andReturn()).path("data").path("questions");
+        Map<String, String> answers = new HashMap<>();
+        questions.forEach(q -> answers.put(q.path("id").asText(), "A"));
+        mvc.perform(post("/api/assessment/submit").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("answers", answers))))
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get("/api/plans/readiness").header("Authorization", auth))
+                .andExpect(jsonPath("$.data.ready").value(true));
+        long sessionId = read(mvc.perform(post("/api/chat/sessions").header("Authorization", auth))
+                .andExpect(jsonPath("$.success").value(true)).andReturn()).path("data").path("id").asLong();
+        String messages = "/api/chat/sessions/" + sessionId + "/messages";
+
+        ExecutorService requests = Executors.newFixedThreadPool(2);
+        try {
+            for (MockHttpServletRequestBuilder modelRequest : List.of(
+                    post(messages).content("{\"content\":\"我想了解发展方向\"}"),
+                    post("/api/plans").content(json.writeValueAsString(Map.of("sessionId", sessionId))))) {
+                CountDownLatch called = new CountDownLatch(1);
+                CountDownLatch failModel = new CountDownLatch(1);
+                doAnswer(invocation -> {
+                    called.countDown();
+                    assertTrue(failModel.await(10, TimeUnit.SECONDS));
+                    throw new ApiException("模型暂时没有回应，本轮内容没有保存。");
+                }).when(modelClient).complete(anyString(), anyString(), anyInt(), anyString());
+
+                Future<MvcResult> pending = requests.submit(() ->
+                        mvc.perform(modelRequest.header("Authorization", auth).contentType(MediaType.APPLICATION_JSON))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.success").value(false))
+                                .andExpect(jsonPath("$.message").value("模型暂时没有回应，本轮内容没有保存。"))
+                                .andReturn());
+                try {
+                    assertTrue(called.await(5, TimeUnit.SECONDS), "request must reach the model");
+                    requests.submit(this::registerStudent).get(5, TimeUnit.SECONDS);
+                } finally {
+                    failModel.countDown();
+                }
+                pending.get(5, TimeUnit.SECONDS);
+            }
+        } finally {
+            requests.shutdownNow();
+        }
+        mvc.perform(get(messages).header("Authorization", auth))
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(get("/api/plans").header("Authorization", auth))
+                .andExpect(jsonPath("$.data.count").value(0));
     }
 
     @Test

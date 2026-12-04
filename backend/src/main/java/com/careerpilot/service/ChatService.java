@@ -18,6 +18,7 @@ import com.careerpilot.persistence.SysUser;
 import com.careerpilot.persistence.SysUserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,10 +34,11 @@ public class ChatService {
     private final AssessmentResultRepository results;
     private final RecommendService recommendService;
     private final CareerModelClient modelClient;
+    private final TransactionTemplate transactions;
 
     public ChatService(ChatSessionRepository sessions, ChatMessageRepository messages, SysUserRepository users,
                        SysConfigRepository configs, AssessmentResultRepository results,
-                       RecommendService recommendService, CareerModelClient modelClient) {
+                       RecommendService recommendService, CareerModelClient modelClient, TransactionTemplate transactions) {
         this.sessions = sessions;
         this.messages = messages;
         this.users = users;
@@ -44,6 +46,7 @@ public class ChatService {
         this.results = results;
         this.recommendService = recommendService;
         this.modelClient = modelClient;
+        this.transactions = transactions;
     }
 
     @Transactional(readOnly = true)
@@ -94,13 +97,38 @@ public class ChatService {
         return messages.findBySessionIdOrderByIdAsc(sessionId).stream().map(this::messageView).toList();
     }
 
-    @Transactional
     public Map<String, Object> send(Long userId, Long sessionId, String content) {
-        own(userId, sessionId);
-        SysConfig config = config();
-        if (config.assistantOn == null || config.assistantOn != 1) {
-            throw new ApiException(Texts.T08 + "，暂时不能发送消息。");
+        PreparedReply prepared = transactions.execute(status -> prepareReply(userId, sessionId, content));
+        String reply = prepared.reply();
+        if (prepared.prompt() != null) {
+            SysConfig config = prepared.config();
+            // Release the SQLite connection before waiting for the model.
+            reply = modelClient.complete(config.apiUrl, config.modelName, config.timeoutSeconds, prepared.prompt());
         }
+        String storedReply = reply.length() > 500 ? reply.substring(0, 500) : reply;
+        return transactions.execute(status -> {
+            own(userId, sessionId);
+            activeConfig();
+            if (prepared.prompt() != null && messages.countBySessionId(sessionId) != prepared.historySize()) {
+                throw new ApiException("会话已有新消息，请确认后重新发送。");
+            }
+            saveMessage(sessionId, "user", prepared.text(), false);
+            saveMessage(sessionId, "assistant", storedReply, prepared.mock());
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("reply", storedReply);
+            data.put("mock", prepared.mock());
+            data.put("mockBanner", prepared.mock() ? Texts.T05 : null);
+            return data;
+        });
+    }
+
+    private record PreparedReply(String text, String reply, boolean mock, SysConfig config, String prompt,
+                                 int historySize) {
+    }
+
+    private PreparedReply prepareReply(Long userId, Long sessionId, String content) {
+        own(userId, sessionId);
+        SysConfig config = activeConfig();
         String text = content == null ? "" : content.trim();
         if (text.isEmpty()) {
             throw new ApiException("请输入内容再发送。");
@@ -108,36 +136,22 @@ public class ChatService {
         if (text.length() > 500) {
             throw new ApiException("每条消息最多 500 字，请删减后再发送。");
         }
-        boolean mock;
-        String reply;
         if (Rules.asksForResumeOrScore(text)) {
-            reply = Texts.REFUSAL;
-            mock = false;
-        } else if (config.mockOn != null && config.mockOn == 1) {
-            reply = mockReply(userId, text);
-            mock = true;
-        } else {
-            reply = modelClient.complete(config.apiUrl, config.modelName, config.timeoutSeconds, chatPrompt(userId, sessionId, text));
-            if (reply.length() > 500) {
-                reply = reply.substring(0, 500);
-            }
-            mock = false;
+            return new PreparedReply(text, Texts.REFUSAL, false, config, null, 0);
         }
-        saveMessage(sessionId, "user", text, false);
-        saveMessage(sessionId, "assistant", reply, mock);
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("reply", reply);
-        data.put("mock", mock);
-        data.put("mockBanner", mock ? Texts.T05 : null);
-        return data;
+        if (config.mockOn != null && config.mockOn == 1) {
+            return new PreparedReply(text, mockReply(userId, text), true, config, null, 0);
+        }
+        List<ChatMessage> history = messages.findBySessionIdOrderByIdAsc(sessionId);
+        String prompt = chatPrompt(userId, Rules.last(history, 20), text);
+        return new PreparedReply(text, null, false, config, prompt, history.size());
     }
 
-    public String chatPrompt(Long userId, Long sessionId, String text) {
+    private String chatPrompt(Long userId, List<ChatMessage> history, String text) {
         StringBuilder prompt = new StringBuilder();
         prompt.append("你是大学生职业生涯规划助手。请用简体中文回答。只依据下面给出的材料，不确定就说不确定。");
         prompt.append("不要承诺录取、考上或薪资。不要写简历，不要打分，不要做心理诊断。回答不超过 400 字。\n");
         appendContext(prompt, userId);
-        List<ChatMessage> history = Rules.last(messages.findBySessionIdOrderByIdAsc(sessionId), 20);
         prompt.append("【最近对话】\n");
         for (ChatMessage message : history) {
             prompt.append("user".equals(message.sender) ? "学生：" : "助手：").append(message.content).append('\n');
@@ -227,6 +241,14 @@ public class ChatService {
 
     private SysConfig config() {
         return configs.findById(1L).orElseThrow(() -> new ApiException("系统参数不存在。"));
+    }
+
+    private SysConfig activeConfig() {
+        SysConfig config = config();
+        if (config.assistantOn == null || config.assistantOn != 1) {
+            throw new ApiException(Texts.T08 + "，暂时不能发送消息。");
+        }
+        return config;
     }
 
     private Map<String, Object> sessionView(ChatSession session) {
