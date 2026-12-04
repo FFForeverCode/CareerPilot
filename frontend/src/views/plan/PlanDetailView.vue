@@ -1,45 +1,41 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { planApi } from '@/api'
+import type { PlanDetail } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { TEXTS } from '@/constants/texts'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const detail = ref<PlanDetail | null>(null)
+const errorMessage = ref('')
+const plan = computed(() => detail.value?.plan)
+const comment = computed(() => detail.value?.comment)
+const ownerName = computed(() => detail.value?.ownerName || (auth.role === 'student' ? auth.user?.realName : ''))
+const teacherName = computed(() => detail.value?.teacherName)
 
-const plan = ref<any>(null)
-const comment = ref<any>(null)
-const teacherName = ref('')
-const ownerName = ref('')
-
-function load() {
-  const planId = Number(route.params.id)
-  const res = planApi.getPlanDetail(auth.user!.id, auth.user!.role, planId)
-  if (!res.success) {
-    ElMessage.error(res.message)
-    router.replace(auth.user!.role === 'teacher' ? '/teacher/students' : '/plans')
+watch(() => route.params.id, async (id, _, onCleanup) => {
+  detail.value = null
+  errorMessage.value = ''
+  const planId = Number(id)
+  if (!Number.isSafeInteger(planId) || planId <= 0) {
+    errorMessage.value = '方案不存在。'
     return
   }
-  plan.value = res.data.plan
-  comment.value = res.data.comment
-  teacherName.value = res.data.teacherName || ''
-  ownerName.value = res.data.ownerName || ''
-}
+  let active = true
+  onCleanup(() => { active = false })
+  const user = auth.user!
+  const result = await planApi.getPlanDetail(user.id, user.role, planId)
+  if (!active) return
+  if (result.success && result.data) detail.value = result.data
+  else errorMessage.value = result.message
+}, { immediate: true })
 
-onMounted(load)
-watch(() => route.params.id, load)
-
-const rendered = computed(() => {
-  if (!plan.value) return ''
-  return String(plan.value.content)
-    .replace(/【当前情况】/g, '<div class="plan-h">【当前情况】</div>')
-    .replace(/【可选方向】/g, '<div class="plan-h">【可选方向】</div>')
-    .replace(/【在校安排】/g, '<div class="plan-h">【在校安排】</div>')
-    .replace(/【待确认问题】/g, '<div class="plan-h">【待确认问题】</div>')
-})
+const sections = computed(() => plan.value?.content
+  .split(/(【当前情况】|【可选方向】|【在校安排】|【待确认问题】)/)
+  .map((text, index) => ({ text, heading: index % 2 === 1 })) ?? [])
 
 function printPlan() {
   window.print()
@@ -78,16 +74,22 @@ function printPlan() {
         <span>生成时间：{{ plan.createdAt }}</span>
         <span>来源：{{ plan.source === 'mock' ? '模拟回复' : '模型生成' }}</span>
       </div>
-      <div class="plan-content" style="margin-top: 14px" v-html="rendered" />
+      <div class="plan-content" style="margin-top: 14px">
+        <template v-for="(part, index) in sections" :key="index">
+          <div v-if="part.heading" class="plan-h">{{ part.text }}</div>
+          <template v-else>{{ part.text }}</template>
+        </template>
+      </div>
     </div>
 
     <div class="card no-print">
       <div class="card-head"><div class="card-title">老师评语</div></div>
       <div v-if="comment" class="comment-box">
         <div>{{ comment.content }}</div>
-        <div class="hint" style="margin-top: 8px">{{ teacherName }} · {{ comment.at }}</div>
+        <div class="hint" style="margin-top: 8px">{{ teacherName }} · {{ comment.createdAt || comment.at }}</div>
       </div>
       <div v-else class="empty">暂无评语</div>
     </div>
   </div>
+  <div v-else class="card"><div class="empty">{{ errorMessage || '正在加载方案…' }}</div></div>
 </template>

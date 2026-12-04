@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import type { Announcement, AssessmentResult, ChatSession, ProfileData } from '@/api/types'
 import { useRouter } from 'vue-router'
 import { assessmentApi, chatApi, metaApi, profileApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
@@ -8,19 +9,25 @@ import { TEXTS } from '@/constants/texts'
 const router = useRouter()
 const auth = useAuthStore()
 
-const profile = ref<any>(null)
-const latest = ref<any>(null)
-const anns = ref<any[]>([])
-const sessions = ref<any[]>([])
+const profile = ref<ProfileData['profile'] | null>(null)
+const latest = ref<AssessmentResult | null>(null)
+const anns = ref<Announcement[]>([])
+const sessions = ref<ChatSession[]>([])
+const loadError = ref('')
 
-function load() {
+async function load() {
   const userId = auth.user!.id
-  const profileRes = profileApi.getProfile(userId)
-  profile.value = profileRes.success ? profileRes.data?.profile : null
-  const resultRes = assessmentApi.getResults(userId)
-  latest.value = resultRes.success ? resultRes.data?.latest : null
-  anns.value = metaApi.announcementsForStudent()
-  sessions.value = chatApi.listSessions(userId)
+  const [profileRes, resultRes, annRes, chatRes] = await Promise.all([
+    profileApi.getProfile(userId),
+    assessmentApi.getResults(userId),
+    metaApi.announcementsForStudent(),
+    chatApi.getChatPage(userId),
+  ])
+  profile.value = profileRes.data?.profile ?? null
+  latest.value = resultRes.data?.latest ?? null
+  anns.value = annRes.data ?? []
+  sessions.value = chatRes.data?.sessions ?? []
+  loadError.value = [profileRes, resultRes, annRes, chatRes].find((result) => !result.success)?.message ?? ''
 }
 
 onMounted(load)
@@ -46,6 +53,7 @@ function typeName(code: string) {
 <template>
   <div>
     <div class="declaration">{{ TEXTS.T01 }}</div>
+    <div v-if="loadError" class="notice notice-warn">{{ loadError }}</div>
     <div class="card hero-card" style="margin-top: 14px">
       <div class="row" style="justify-content: space-between">
         <div>
@@ -79,7 +87,7 @@ function typeName(code: string) {
             <span>
               <span class="st-title">最近一次测评</span>
               <div class="st-sub">
-                <template v-if="latest">{{ latest.at }} · {{ typeName(latest.top1) }}、{{ typeName(latest.top2) }}</template>
+                <template v-if="latest">{{ latest.createdAt || latest.at }} · {{ typeName(latest.top1) }}、{{ typeName(latest.top2) }}</template>
                 <template v-else>还没有测评，建议先完成测评。</template>
               </div>
             </span>
@@ -113,7 +121,7 @@ function typeName(code: string) {
               {{ a.title }}
             </div>
             <div class="ann-body">{{ a.content }}</div>
-            <div class="ann-meta">{{ a.at }}</div>
+            <div class="ann-meta">{{ a.createdAt || a.at }}</div>
           </div>
         </div>
         <div v-else class="empty">暂无公告</div>

@@ -18,6 +18,6 @@
 | `12-admin-library.png` | 图12 题目与方向 | `/admin/library` |
 | `13-admin-ops.png` | 图13 公告、参数、统计、日志 | `/admin/ops?tab=stats` |
 
-截取日期：2026-11-20。运行中的页面：`npm.cmd run dev` → `http://127.0.0.1:5173`。
+截取日期：2026-11-20。运行中的页面：设置 `$env:VITE_API_MODE = 'mock'` 后执行 `npm.cmd run dev` → `http://127.0.0.1:5173`。
 
 走查快捷登录：`/login?demo=student`、`/login?demo=teacher`、`/login?demo=admin`。老师打开某生：`/teacher/students?studentId=1`。

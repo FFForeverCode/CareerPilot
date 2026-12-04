@@ -120,6 +120,7 @@ public class AdminService {
             row.put("studentNo", user.studentNo);
             row.put("realName", user.realName);
             row.put("status", user.status);
+            row.put("planCount", plans.countByUserId(user.id));
             profiles.findByUserId(user.id).ifPresent(profile -> {
                 row.put("grade", profile.grade);
                 row.put("major", profile.major);
@@ -128,6 +129,12 @@ public class AdminService {
             });
             return row;
         }).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> studentOptions() {
+        return users.searchStudents("").stream().map(user -> Map.<String, Object>of(
+                "id", user.id, "name", user.realName, "studentNo", user.studentNo)).toList();
     }
 
     private SysConfig loadConfig() {

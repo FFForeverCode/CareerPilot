@@ -177,6 +177,10 @@ class ApiFlowTest {
                 .andExpect(jsonPath("$.data.title").value("新的规划对话"))
                 .andReturn());
         long sessionId = session.path("data").path("id").asLong();
+        String other = login(registerStudent(), "Stu123456");
+        mvc.perform(get("/api/chat/sessions/" + sessionId + "/messages").header("Authorization", "Bearer " + other))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
         String tooLong = "字".repeat(501);
         mvc.perform(post("/api/chat/sessions/" + sessionId + "/messages").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

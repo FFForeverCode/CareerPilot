@@ -1,65 +1,125 @@
 import { API } from '@/mock/api.js'
+import { request, useMock } from '../client'
 import { fromMock } from '../mockAdapter'
-import type { ApiResult } from '../types'
+import type { Announcement, ApiResult } from '../types'
 
-/** API-02 / API-04 / API-09 / API-13～16 管理端能力 */
-
-export function listQuestions() {
-  return fromMock(API.adminQuestions())
+interface Config {
+  apiUrl: string
+  modelName: string
+  timeout: number
+  assistantOn: boolean
+  mockOn: boolean
+  disclaimer: string
 }
 
-export function addQuestion(payload: Record<string, unknown>) {
-  return fromMock(API.addQuestion(payload))
+interface StudentOption { id: number; name: string; studentNo: string }
+interface LogRow {
+  id: number
+  action: string
+  targetType: string
+  targetId: string | null
+  realName?: string
+  studentNo?: string
+  clientIp: string
+  createdAt: string
 }
 
-export function setQuestionEnabled(id: number, enabled: boolean) {
-  return fromMock(API.setQuestionEnabled(id, enabled))
+export async function listQuestions(): Promise<ApiResult> {
+  if (useMock) return fromMock(API.adminQuestions())
+  return request('GET', '/admin/questions')
 }
 
-export function listDirections() {
-  return fromMock(API.adminDirections())
+export async function addQuestion(payload: Record<string, unknown>): Promise<ApiResult> {
+  if (useMock) return fromMock(API.addQuestion(payload))
+  return request('POST', '/admin/questions', payload)
 }
 
-export function addDirection(payload: Record<string, unknown>) {
-  return fromMock(API.addDirection(payload))
+export async function setQuestionEnabled(id: number, enabled: boolean): Promise<ApiResult> {
+  if (useMock) return fromMock(API.setQuestionEnabled(id, enabled))
+  return request('PATCH', `/admin/questions/${id}/enabled`, { enabled: Number(enabled) })
 }
 
-export function setDirectionStatus(id: number, status: boolean) {
-  return fromMock(API.setDirectionStatus(id, status))
+export async function listDirections(): Promise<ApiResult<{ directions: unknown[] }>> {
+  if (useMock) return fromMock(API.adminDirections())
+  const result = await request<unknown[]>('GET', '/admin/directions')
+  return { ...result, data: result.data && { directions: result.data } }
 }
 
-export function listAnnouncements() {
-  return fromMock(API.adminAnnouncements())
+export async function addDirection(payload: { name: string; category: string; tags: string[]; summary: string; actions: string[] }): Promise<ApiResult> {
+  if (useMock) return fromMock(API.addDirection(payload))
+  const { tags, ...fields } = payload
+  return request('POST', '/admin/directions', { ...fields, hollandTags: tags.join(',') })
 }
 
-export function addAnnouncement(payload: Record<string, unknown>) {
-  return fromMock(API.addAnnouncement(payload))
+export async function setDirectionStatus(id: number, status: boolean): Promise<ApiResult> {
+  if (useMock) return fromMock(API.setDirectionStatus(id, status))
+  return request('PATCH', `/admin/directions/${id}/status`, { status: Number(status) })
 }
 
-export function setAnnouncementOffline(id: number, offline: boolean) {
-  return fromMock(API.setAnnouncementOffline(id, offline))
+export async function listAnnouncements(): Promise<ApiResult<{ announcements: Announcement[] }>> {
+  if (useMock) return fromMock(API.adminAnnouncements())
+  const result = await request<Announcement[]>('GET', '/admin/announcements')
+  return { ...result, data: result.data && { announcements: result.data } }
 }
 
-export function toggleAnnouncementPin(id: number) {
-  return fromMock(API.toggleAnnouncementPin(id))
+export async function addAnnouncement(payload: { title: string; content: string; pinned: boolean }): Promise<ApiResult> {
+  if (useMock) return fromMock(API.addAnnouncement(payload))
+  return request('POST', '/admin/announcements', { ...payload, pinned: Number(payload.pinned) })
 }
 
-export function getConfig() {
-  return fromMock(API.getConfig())
+export async function setAnnouncementOffline(id: number, offline: boolean): Promise<ApiResult> {
+  if (useMock) return fromMock(API.setAnnouncementOffline(id, offline))
+  return request('PATCH', `/admin/announcements/${id}`, { offline: Number(offline) })
 }
 
-export function saveConfig(payload: Record<string, unknown>) {
-  return fromMock(API.saveConfig(payload))
+export async function setAnnouncementPinned(id: number, pinned: boolean): Promise<ApiResult> {
+  if (useMock) return fromMock(API.toggleAnnouncementPin(id))
+  return request('PATCH', `/admin/announcements/${id}`, { pinned: Number(pinned) })
 }
 
-export function getStats() {
-  return fromMock(API.stats())
+export async function getConfig(): Promise<ApiResult<{ config: Config }>> {
+  if (useMock) return fromMock(API.getConfig())
+  const result = await request<Omit<Config, 'timeout'> & { timeoutSeconds: number }>('GET', '/admin/config')
+  if (!result.data) return { ...result, data: null }
+  const { timeoutSeconds, ...fields } = result.data
+  return { ...result, data: { config: { ...fields, timeout: timeoutSeconds } } }
 }
 
-export function listLogs(filter: { userId?: string | number | null; action?: string }) {
-  return fromMock(API.listLogs(filter))
+export async function saveConfig(payload: Config): Promise<ApiResult> {
+  if (useMock) return fromMock(API.saveConfig(payload))
+  const { timeout, ...fields } = payload
+  return request('PUT', '/admin/config', { ...fields, timeoutSeconds: timeout })
 }
 
-export function resetPassword(userId: number): ApiResult<null> {
-  return fromMock(API.resetPassword(userId))
+export async function getStats(): Promise<ApiResult> {
+  if (useMock) return fromMock(API.stats())
+  const result = await request<{ profileCompleteCount: number }>('GET', '/admin/stats')
+  return { ...result, data: result.data && { ...result.data, completeCount: result.data.profileCompleteCount } }
+}
+
+export async function listLogs(filter: { userId?: string | number | null; action?: string }): Promise<ApiResult> {
+  if (useMock) return fromMock(API.listLogs(filter))
+  const [logs, students] = await Promise.all([
+    request<LogRow[]>('GET', '/admin/logs', undefined, filter),
+    request<StudentOption[]>('GET', '/admin/students'),
+  ])
+  if (!logs.success || !logs.data) return { ...logs, data: null }
+  if (!students.success || !students.data) return { ...students, data: null }
+  return {
+    ...logs,
+    data: {
+      students: students.data,
+      logs: logs.data.map((row) => ({
+        ...row,
+        at: row.createdAt,
+        ip: row.clientIp,
+        operator: row.realName ? `${row.realName}（${row.studentNo}）` : '匿名',
+      })),
+    },
+  }
+}
+
+export async function resetPassword(userId: number): Promise<ApiResult<{ newPassword?: string }>> {
+  if (useMock) return fromMock(API.resetPassword(userId))
+  return request('POST', `/admin/users/${userId}/reset-password`)
 }

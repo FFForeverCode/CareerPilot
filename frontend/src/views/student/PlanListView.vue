@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { planApi } from '@/api'
@@ -8,13 +8,17 @@ import { useAuthStore } from '@/stores/auth'
 const router = useRouter()
 const auth = useAuthStore()
 const userId = auth.user!.id
-const data = ref(planApi.listPlans(userId))
+const data = ref<Awaited<ReturnType<typeof planApi.listPlans>> | null>(null)
+const deleting = ref(false)
 
-function refresh() {
-  data.value = planApi.listPlans(userId)
+async function refresh() {
+  data.value = await planApi.listPlans(userId)
 }
 
+onMounted(refresh)
+
 async function remove(id: number) {
+  if (deleting.value) return
   try {
     await ElMessageBox.confirm('删除后方案和评语一起删除，确认继续？', '删除方案', {
       confirmButtonText: '删除',
@@ -24,13 +28,16 @@ async function remove(id: number) {
   } catch {
     return
   }
-  const res = planApi.deletePlan(userId, id)
-  if (!res.success) {
+  if (deleting.value) return
+  deleting.value = true
+  const res = await planApi.deletePlan(userId, id)
+  if (res.success) {
+    ElMessage.success(res.message)
+    await refresh()
+  } else {
     ElMessage.error(res.message)
-    return
   }
-  ElMessage.success(res.message)
-  refresh()
+  deleting.value = false
 }
 </script>
 
@@ -43,10 +50,11 @@ async function remove(id: number) {
       </div>
     </div>
 
-    <div v-if="!data.success" class="card"><div class="empty">{{ data.message }}</div></div>
-    <div v-else-if="!(data.data as any)?.plans?.length" class="card"><div class="empty">还没有保存的方案</div></div>
+    <div v-if="!data" class="card"><div class="empty">正在加载方案…</div></div>
+    <div v-else-if="!data.data" class="card"><div class="empty">{{ data.message }}</div></div>
+    <div v-else-if="!data.data.plans.length" class="card"><div class="empty">还没有保存的方案</div></div>
     <div v-else class="plan-list">
-      <div v-for="p in (data.data as any).plans" :key="p.id" class="plan-row">
+      <div v-for="p in data.data.plans" :key="p.id" class="plan-row">
         <div class="pr-main">
           <div class="pr-title">方案 #{{ p.id }}</div>
           <div class="pr-meta">
@@ -57,10 +65,10 @@ async function remove(id: number) {
         </div>
         <div class="pr-actions">
           <button class="btn btn-ghost btn-sm" type="button" @click="router.push(`/plans/${p.id}`)">查看</button>
-          <button class="btn btn-danger btn-sm" type="button" @click="remove(p.id)">删除</button>
+          <button class="btn btn-danger btn-sm" type="button" :disabled="deleting" @click="remove(p.id)">删除</button>
         </div>
       </div>
-      <div class="hint" style="margin-top: 8px">已保存 {{ (data.data as any).plans.length }} / {{ (data.data as any).limit }} 份</div>
+      <div class="hint" style="margin-top: 8px">已保存 {{ data.data.plans.length }} / {{ data.data.limit }} 份</div>
     </div>
   </div>
 </template>

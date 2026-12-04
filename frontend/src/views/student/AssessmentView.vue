@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { assessmentApi } from '@/api'
@@ -9,15 +9,18 @@ import { TEXTS } from '@/constants/texts'
 const router = useRouter()
 const auth = useAuthStore()
 const userId = auth.user!.id
-const page = assessmentApi.getAssessmentPage()
-const available = page.success && !!(page.data as any)?.available
-const questions = available ? ((page.data as any).questions as any[]) : []
+const page = ref<Awaited<ReturnType<typeof assessmentApi.getAssessmentPage>> | null>(null)
+const available = computed(() => page.value?.data?.available === true)
+const questions = computed(() => available.value ? page.value?.data?.questions ?? [] : [])
 const answers = reactive<Record<number, string>>({})
 const submitting = ref(false)
 
-function submit() {
+onMounted(async () => { page.value = await assessmentApi.getAssessmentPage() })
+
+async function submit() {
+  if (submitting.value || Object.keys(answers).length !== questions.value.length) return
   submitting.value = true
-  const res = assessmentApi.submitAssessment(userId, { ...answers })
+  const res = await assessmentApi.submitAssessment(userId, { ...answers })
   submitting.value = false
   if (!res.success) {
     ElMessage.error(res.message)
@@ -37,7 +40,9 @@ function submit() {
       </div>
     </div>
 
-    <div v-if="!available" class="card">
+    <div v-if="!page" class="card"><div class="empty">正在加载测评题目…</div></div>
+    <div v-else-if="!page.success" class="card"><div class="empty">{{ page.message }}</div></div>
+    <div v-else-if="!available" class="card">
       <div class="empty" style="font-size: 18px; padding: 60px 16px">{{ TEXTS.T07 }}</div>
     </div>
 
@@ -68,7 +73,7 @@ function submit() {
         </div>
       </div>
       <div class="row" style="margin-top: 18px">
-        <button class="btn btn-primary" type="button" :disabled="submitting" @click="submit">提交答卷</button>
+        <button class="btn btn-primary" type="button" :disabled="submitting || Object.keys(answers).length !== questions.length" @click="submit">提交答卷</button>
         <span class="hint">已选 {{ Object.keys(answers).length }} / {{ questions.length }}</span>
       </div>
     </template>

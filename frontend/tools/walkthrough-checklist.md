@@ -5,6 +5,7 @@
 ```powershell
 cd frontend
 $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+$env:VITE_API_MODE = 'mock'
 npm.cmd run dev
 ```
 

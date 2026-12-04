@@ -1,26 +1,25 @@
 import { API } from '@/mock/api.js'
+import { request, useMock } from '../client'
 import { fromMock } from '../mockAdapter'
-import type { ApiResult } from '../types'
+import type { ApiResult, AssessmentResult } from '../types'
 
-/** API-04 / API-05 测评 */
-export function getAssessmentPage(): ApiResult<{
-  questions: unknown[]
+interface AssessmentPage {
+  questions: { id: number; stem: string; optionA: string; optionB: string }[]
   available: boolean
-  text?: string
-}> {
-  return fromMock(API.getAssessmentPage())
+  text?: string | null
 }
 
-export function submitAssessment(
-  userId: number,
-  answers: Record<number | string, string>,
-): ApiResult<Record<string, unknown>> {
-  return fromMock(API.submitAssessment(userId, answers))
+export async function getAssessmentPage(): Promise<ApiResult<AssessmentPage>> {
+  if (useMock) return fromMock(API.getAssessmentPage())
+  return request('GET', '/assessment/questions')
 }
 
-export function getResults(userId: number): ApiResult<{
-  latest: Record<string, unknown> | null
-  list: Record<string, unknown>[]
-}> {
-  return fromMock(API.getResultPage(userId))
+export async function submitAssessment(userId: number, answers: Record<number, string>): Promise<ApiResult<AssessmentResult>> {
+  if (useMock) return fromMock(API.submitAssessment(userId, answers))
+  return request('POST', '/assessment/submit', { answers })
+}
+
+export async function getResults(userId: number): Promise<ApiResult<{ latest: AssessmentResult | null; list: AssessmentResult[] }>> {
+  if (useMock) return fromMock(API.getResultPage(userId))
+  return request('GET', '/assessment/results')
 }

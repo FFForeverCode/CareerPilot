@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { useMock } from '@/api/client'
 import { ROLE_NAME } from '@/constants/texts'
 
 const props = defineProps<{
@@ -28,7 +29,11 @@ const title = computed(() => String(route.meta.title || 'CareerPilot'))
 const crumb = computed(() => String(route.meta.crumb || ''))
 
 async function onLogout() {
-  auth.logout()
+  const result = await auth.logout()
+  if (!result.success && result.code !== 401) {
+    ElMessage.error(result.message)
+    return
+  }
   ElMessage.success('已退出登录。')
   router.push('/login')
 }
@@ -90,7 +95,7 @@ async function onReset() {
             <span>{{ auth.user.realName }}</span>
             <span class="role-tag">{{ ROLE_NAME[auth.user.role] }}</span>
           </div>
-          <button class="btn btn-ghost btn-sm" type="button" @click="onReset">恢复初始数据</button>
+          <button v-if="useMock" class="btn btn-ghost btn-sm" type="button" @click="onReset">恢复初始数据</button>
           <button class="btn btn-plain btn-sm" type="button" @click="onLogout">退出登录</button>
         </div>
       </header>

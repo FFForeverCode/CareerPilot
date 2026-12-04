@@ -2,13 +2,13 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { profileApi } from '@/api'
+import type { ProfileForm } from '@/api/types'
 import { CAREER_DATA } from '@/mock/seed.js'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const userId = auth.user!.id
-
-const form = reactive({
+const form = reactive<ProfileForm>({
   name: '',
   grade: '',
   major: '',
@@ -25,53 +25,64 @@ const form = reactive({
 const completeFlag = ref(0)
 const missing = ref<string[]>([])
 const phoneMasked = ref('')
+const clearPhone = ref(false)
 const loaded = ref(false)
+const loadError = ref('')
+const saving = ref(false)
 
-function computeMissing(p: Record<string, unknown>) {
-  const m: string[] = []
-  if (!p.name) m.push('姓名')
-  if (!p.grade) m.push('年级')
-  if (!p.major) m.push('专业')
-  if (!p.preference) m.push('去向偏好')
-  return m
+function updateSummary(profile: Partial<ProfileForm> & { completeFlag: number }, missingFields?: string[]) {
+  completeFlag.value = profile.completeFlag
+  missing.value = missingFields ?? [
+    !profile.name && '姓名',
+    !profile.grade && '年级',
+    !profile.major && '专业',
+    !profile.preference && '去向偏好',
+  ].filter((field): field is string => !!field)
 }
 
-function load() {
-  const res = profileApi.getProfile(userId)
-  if (!res.success || !res.data?.profile) {
-    ElMessage.error(res.message || '加载档案失败。')
+async function load() {
+  loadError.value = ''
+  const result = await profileApi.getProfile(userId)
+  if (!result.success || !result.data) {
+    loadError.value = result.message || '加载档案失败。'
     return
   }
-  const p = res.data.profile as Record<string, any>
+  const { profile } = result.data
   Object.assign(form, {
-    name: p.name || '',
-    grade: p.grade || '',
-    major: p.major || '',
-    preference: p.preference || '',
-    rankBand: p.rankBand || '未填',
-    gender: p.gender || '',
-    className: p.className || '',
-    phone: p.phone || '',
-    email: p.email || '',
-    city: p.city || '',
-    intro: p.intro || '',
+    name: profile.name ?? '',
+    grade: profile.grade ?? '',
+    major: profile.major ?? '',
+    preference: profile.preference ?? '',
+    rankBand: profile.rankBand || '未填',
+    gender: profile.gender ?? '',
+    className: profile.className ?? '',
+    phone: '',
+    email: profile.email ?? '',
+    city: profile.city ?? '',
+    intro: profile.intro ?? '',
   })
-  completeFlag.value = Number(p.completeFlag || 0)
-  missing.value = computeMissing(p)
-  phoneMasked.value = res.data.phoneMasked || profileApi.maskPhone(form.phone)
+  updateSummary(profile, result.data.missing)
+  phoneMasked.value = result.data.phoneMasked || ''
   loaded.value = true
 }
 
-function save() {
-  const res = profileApi.saveProfile(userId, { ...form })
-  if (!res.success) {
-    ElMessage.error(res.message)
+async function save() {
+  if (saving.value) return
+  saving.value = true
+  const { phone, ...fields } = form
+  const changedPhone = clearPhone.value ? '' : phone.trim() || undefined
+  const result = await profileApi.saveProfile(userId, { ...fields, ...(changedPhone !== undefined && { phone: changedPhone }) })
+  saving.value = false
+  if (!result.success || !result.data) {
+    ElMessage.error(result.message)
     return
   }
-  completeFlag.value = res.data.completeFlag
-  missing.value = res.data.missing || []
-  phoneMasked.value = profileApi.maskPhone(form.phone)
-  ElMessage.success(res.message)
+  updateSummary(result.data.profile, result.data.missing)
+  phoneMasked.value = result.data.phoneMasked ?? (changedPhone === undefined ? phoneMasked.value : profileApi.maskPhone(changedPhone))
+  form.phone = ''
+  clearPhone.value = false
+  await auth.restoreSession(true)
+  ElMessage.success(result.data.message || result.message)
 }
 
 onMounted(load)
@@ -86,7 +97,7 @@ onMounted(load)
       </div>
     </div>
 
-    <div v-if="!loaded" class="card"><div class="empty">正在加载档案…</div></div>
+    <div v-if="!loaded" class="card"><div class="empty">{{ loadError || '正在加载档案…' }}</div></div>
 
     <template v-else>
       <div class="complete-banner" :class="completeFlag === 1 ? 'ok' : 'todo'">
@@ -123,7 +134,8 @@ onMounted(load)
           <div class="field"><label>班级</label><input v-model="form.className" type="text" /></div>
           <div class="field">
             <label>手机号</label>
-            <input v-model="form.phone" type="text" maxlength="11" />
+            <input v-model="form.phone" type="tel" maxlength="11" :disabled="clearPhone" :placeholder="phoneMasked ? '留空保留当前号码' : ''" />
+            <label v-if="phoneMasked" class="row"><input v-model="clearPhone" type="checkbox" /> 保存时清除手机号</label>
             <span class="hint">展示时隐藏中间四位：{{ phoneMasked || '—' }}</span>
           </div>
           <div class="field"><label>邮箱</label><input v-model="form.email" type="text" /></div>
@@ -135,7 +147,7 @@ onMounted(load)
           </div>
         </div>
         <div class="row" style="margin-top: 18px">
-          <button class="btn btn-primary" type="button" @click="save">保存档案</button>
+          <button class="btn btn-primary" type="button" :disabled="saving" @click="save">保存档案</button>
         </div>
       </div>
     </template>
