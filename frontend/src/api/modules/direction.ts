@@ -1,11 +1,30 @@
 import { API } from '@/mock/api.js'
+import { request, useMock } from '../client'
 import { fromMock } from '../mockAdapter'
+import type { ApiResult } from '../types'
 
-/** API-08 / API-10 推荐与收藏 */
-export function getDirectionsPage(userId: number) {
-  return fromMock(API.getDirectionsPage(userId))
+interface Direction {
+  id: number
+  name: string
+  category: string
+  tags: string[]
+  summary: string
+  actions: string[]
+  offline?: boolean
 }
 
-export function toggleFavorite(userId: number, directionId: number) {
-  return fromMock(API.toggleFavorite(userId, directionId))
+interface DirectionsPage {
+  recommendation: { needAssessment: boolean; list: (Direction & { score: number; reason: string })[] }
+  favorites: Direction[]
+  favoriteIds: number[]
+}
+
+export async function getDirectionsPage(userId: number): Promise<ApiResult<DirectionsPage>> {
+  if (useMock) return fromMock(API.getDirectionsPage(userId))
+  return request('GET', '/directions')
+}
+
+export async function toggleFavorite(userId: number, directionId: number): Promise<ApiResult> {
+  if (useMock) return fromMock(API.toggleFavorite(userId, directionId))
+  return request('POST', `/directions/${directionId}/favorite`)
 }

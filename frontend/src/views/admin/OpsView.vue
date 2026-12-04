@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi } from '@/api'
 
 const route = useRoute()
@@ -12,11 +12,12 @@ const tab = computed({
   set: (v: string) => router.replace({ path: '/admin/ops', query: { tab: v } }),
 })
 
-const annData = ref(adminApi.listAnnouncements())
-const cfgData = ref(adminApi.getConfig())
-const statsData = ref(adminApi.getStats())
+const annData = ref<Awaited<ReturnType<typeof adminApi.listAnnouncements>> | null>(null)
+const cfgData = ref<Awaited<ReturnType<typeof adminApi.getConfig>> | null>(null)
+const statsData = ref<Awaited<ReturnType<typeof adminApi.getStats>> | null>(null)
 const logFilter = reactive({ userId: '', action: '' })
-const logData = ref(adminApi.listLogs({}))
+const logData = ref<Awaited<ReturnType<typeof adminApi.listLogs>> | null>(null)
+const saving = ref(false)
 
 const annForm = reactive({ title: '', content: '', pinned: false })
 const cfgForm = reactive({
@@ -31,65 +32,81 @@ const cfgForm = reactive({
 watch(
   cfgData,
   (v) => {
-    if (v.success && (v.data as any)?.config) Object.assign(cfgForm, (v.data as any).config)
+    if (v?.data?.config) Object.assign(cfgForm, v.data.config)
   },
   { immediate: true },
 )
 
-function refreshAll() {
-  annData.value = adminApi.listAnnouncements()
-  cfgData.value = adminApi.getConfig()
-  statsData.value = adminApi.getStats()
-  logData.value = adminApi.listLogs({
-    userId: logFilter.userId || null,
-    action: logFilter.action || '',
-  })
+async function refreshAll() {
+  const [announcements, config, stats] = await Promise.all([
+    adminApi.listAnnouncements(), adminApi.getConfig(), adminApi.getStats(), filterLogs(),
+  ])
+  annData.value = announcements
+  cfgData.value = config
+  statsData.value = stats
 }
 
-function addAnn() {
-  const res = adminApi.addAnnouncement({ ...annForm })
+onMounted(refreshAll)
+
+async function addAnn() {
+  const res = await adminApi.addAnnouncement({ ...annForm })
   if (!res.success) {
     ElMessage.error(res.message)
     return
   }
   ElMessage.success(res.message)
   Object.assign(annForm, { title: '', content: '', pinned: false })
-  refreshAll()
+  await refreshAll()
 }
 
-function setOffline(id: number, offline: boolean) {
-  const res = adminApi.setAnnouncementOffline(id, offline)
+async function setOffline(id: number, offline: boolean) {
+  const res = await adminApi.setAnnouncementOffline(id, offline)
   if (!res.success) return ElMessage.error(res.message)
   ElMessage.success(res.message)
-  refreshAll()
+  await refreshAll()
 }
 
-function togglePin(id: number) {
-  const res = adminApi.toggleAnnouncementPin(id)
+async function togglePin(id: number, pinned: boolean) {
+  const res = await adminApi.setAnnouncementPinned(id, pinned)
   if (!res.success) return ElMessage.error(res.message)
   ElMessage.success(res.message)
-  refreshAll()
+  await refreshAll()
 }
 
-function saveCfg() {
-  const res = adminApi.saveConfig({ ...cfgForm })
-  if (!res.success) return ElMessage.error(res.message)
-  ElMessage.success(res.message)
-  refreshAll()
+async function saveCfg() {
+  if (saving.value || !cfgData.value?.success) return
+  saving.value = true
+  const res = await adminApi.saveConfig({ ...cfgForm })
+  if (res.success) {
+    ElMessage.success(res.message)
+    cfgData.value = await adminApi.getConfig()
+  } else {
+    ElMessage.error(res.message)
+  }
+  saving.value = false
 }
 
-function filterLogs() {
-  logData.value = adminApi.listLogs({
+async function filterLogs() {
+  logData.value = await adminApi.listLogs({
     userId: logFilter.userId || null,
     action: logFilter.action || '',
   })
 }
 
-function resetPwd(id: number) {
-  const res = adminApi.resetPassword(id)
-  if (!res.success) return ElMessage.error(res.message)
-  ElMessage.success(res.message)
-  refreshAll()
+async function resetPwd(id: number) {
+  try {
+    await ElMessageBox.confirm('确认重置该学生的密码并解锁？', '重置密码', { type: 'warning' })
+  } catch {
+    return
+  }
+  const result = await adminApi.resetPassword(id)
+  if (!result.success) return ElMessage.error(result.message)
+  if (result.data?.newPassword) {
+    await ElMessageBox.alert(`新密码：${result.data.newPassword}`, '密码已重置')
+  } else {
+    ElMessage.success(result.message)
+  }
+  await filterLogs()
 }
 </script>
 
@@ -112,7 +129,7 @@ function resetPwd(id: number) {
     <template v-if="tab === 'announce'">
       <div class="card">
         <div class="card-head"><div class="card-title">公告列表</div></div>
-        <div v-for="a in (annData.data as any)?.announcements || []" :key="a.id" class="ann-item" style="margin-bottom: 12px">
+        <div v-for="a in annData?.data?.announcements || []" :key="a.id" class="ann-item" style="margin-bottom: 12px">
           <div class="ann-title">
             <span v-if="a.pinned" class="badge badge-warn">置顶</span>
             <span v-if="a.offline" class="badge">已下线</span>
@@ -120,7 +137,7 @@ function resetPwd(id: number) {
           </div>
           <div class="ann-body">{{ a.content }}</div>
           <div class="row" style="margin-top: 8px">
-            <button class="btn btn-ghost btn-sm" type="button" @click="togglePin(a.id)">{{ a.pinned ? '取消置顶' : '置顶' }}</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="togglePin(a.id, !a.pinned)">{{ a.pinned ? '取消置顶' : '置顶' }}</button>
             <button class="btn btn-ghost btn-sm" type="button" @click="setOffline(a.id, !a.offline)">{{ a.offline ? '恢复显示' : '下线' }}</button>
           </div>
         </div>
@@ -147,16 +164,16 @@ function resetPwd(id: number) {
           <div class="field"><label>模拟回复开关</label><select v-model="cfgForm.mockOn"><option :value="true">开启</option><option :value="false">关闭</option></select></div>
           <div class="field span-2"><label>免责声明</label><textarea v-model="cfgForm.disclaimer" rows="3" /></div>
         </div>
-        <button class="btn btn-primary" style="margin-top: 14px" type="button" @click="saveCfg">保存参数</button>
+        <button class="btn btn-primary" style="margin-top: 14px" type="button" :disabled="!cfgData?.success || saving" @click="saveCfg">保存参数</button>
       </div>
     </template>
 
     <template v-else-if="tab === 'stats'">
-      <div class="stat-grid" v-if="statsData.success">
+      <div class="stat-grid" v-if="statsData?.success">
         <div class="stat-card">
           <div class="st-label">注册学生数</div>
           <div class="st-value">{{ (statsData.data as any).studentCount }}</div>
-          <div class="st-foot">含停用 {{ (statsData.data as any).disabledCount }}</div>
+          <div class="st-foot">含停用</div>
         </div>
         <div class="stat-card">
           <div class="st-label">档案完成数</div>
@@ -183,7 +200,7 @@ function resetPwd(id: number) {
         <div class="row" style="margin-bottom: 12px">
           <select v-model="logFilter.userId">
             <option value="">全部学生</option>
-            <option v-for="s in (logData.data as any)?.students || []" :key="s.id" :value="String(s.id)">{{ s.name }}（{{ s.studentNo }}）</option>
+            <option v-for="s in (logData?.data as any)?.students || []" :key="s.id" :value="String(s.id)">{{ s.name }}（{{ s.studentNo }}）</option>
           </select>
           <select v-model="logFilter.action">
             <option value="">全部动作</option>
@@ -194,13 +211,14 @@ function resetPwd(id: number) {
             <option>改题目</option>
             <option>改方向</option>
             <option>改参数</option>
+            <option>拒绝</option>
           </select>
           <button class="btn btn-primary btn-sm" type="button" @click="filterLogs">筛选</button>
         </div>
         <table>
           <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>对象</th><th>IP</th></tr></thead>
           <tbody>
-            <tr v-for="l in (logData.data as any)?.logs || []" :key="l.id">
+            <tr v-for="l in (logData?.data as any)?.logs || []" :key="l.id">
               <td>{{ l.at }}</td>
               <td>{{ l.operator }}</td>
               <td>{{ l.action }}</td>
@@ -216,7 +234,7 @@ function resetPwd(id: number) {
         <div class="card-head"><div class="card-title">重置学生密码并解锁</div></div>
         <div class="row" style="flex-wrap: wrap">
           <button
-            v-for="s in (logData.data as any)?.students || []"
+            v-for="s in (logData?.data as any)?.students || []"
             :key="'r' + s.id"
             class="btn btn-ghost btn-sm"
             type="button"

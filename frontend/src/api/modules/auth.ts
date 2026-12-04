@@ -1,46 +1,34 @@
 import { API } from '@/mock/api.js'
+import { request, useMock } from '../client'
 import { fromMock } from '../mockAdapter'
 import type { ApiResult, LoginData, UserInfo } from '../types'
 
-/**
- * API-01 注册 / 登录 / 退出 / 当前用户
- * 当前走本地 mock；第 5 周改为 http.post('/auth/login', ...)
- */
-export function register(studentNo: string, password: string): ApiResult<{ id: number }> {
-  return fromMock(API.register({ studentNo, password }))
+export async function register(studentNo: string, password: string): Promise<ApiResult<{ id: number }>> {
+  if (useMock) return fromMock(API.register({ studentNo, password }))
+  return request('POST', '/auth/register', { studentNo, password })
 }
 
-export function login(studentNo: string, password: string): ApiResult<LoginData> {
-  const res = API.login({ studentNo, password })
-  if (!res.ok) return fromMock(res)
+export async function login(studentNo: string, password: string): Promise<ApiResult<LoginData>> {
+  if (!useMock) return request('POST', '/auth/login', { studentNo, password })
+  const result = API.login({ studentNo, password })
+  if (!result.ok) return fromMock(result)
   return {
     success: true,
-    message: res.msg || '登录成功。',
+    message: result.msg || '登录成功。',
     data: {
-      /* 假数据阶段无 JWT，占位 token 仅供联调形状对照 */
-      token: `mock-token-${res.data.id}`,
-      user: {
-        id: res.data.id,
-        studentNo: API.currentUser()?.studentNo || studentNo,
-        realName: res.data.realName,
-        role: res.data.role,
-      },
+      token: `mock-token-${result.data.id}`,
+      user: { ...result.data, studentNo },
     },
   }
 }
 
-export function logout(): ApiResult<null> {
-  return fromMock(API.logout())
+export async function logout(): Promise<ApiResult<null>> {
+  if (useMock) return fromMock(API.logout())
+  return request('POST', '/auth/logout')
 }
 
-export function currentUser(): UserInfo | null {
-  const u = API.currentUser()
-  if (!u) return null
-  return {
-    id: u.id,
-    studentNo: u.studentNo,
-    realName: u.realName,
-    role: u.role,
-    status: u.status,
-  }
+export async function currentUser(): Promise<ApiResult<UserInfo>> {
+  if (!useMock) return request('GET', '/auth/me')
+  const user = API.currentUser()
+  return { success: !!user, message: '', data: user || null }
 }

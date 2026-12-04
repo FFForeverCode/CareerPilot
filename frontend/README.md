@@ -1,6 +1,6 @@
 # CareerPilot 前端（Vue 3）
 
-对应任务清单 ENG-01 / ENG-10。本阶段用本地 mock 假数据，按主链路点通 12 个路由；规则移植自 `prototype/`。
+对应任务清单 ENG-01 / ENG-10。12 个路由默认连接 Spring Boot。第 3 周的独立假数据走查模式沿用 `prototype/` 的规则。
 
 ## 技术栈
 
@@ -8,14 +8,11 @@ Vue 3 + TypeScript + Vite + Vue Router + Pinia + Axios + Element Plus
 
 ## 启动
 
-需要本机已安装 Node.js 18+（推荐 LTS）。
-
-> PowerShell 若提示「禁止运行脚本」，请用 `npm.cmd`（或先执行  
-> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`）。
+需要 Node.js 20.19+（20.x）或 22.12 及以上。先按根 README 在另一个终端启动 Spring Boot。
 
 ```powershell
 cd frontend
-npm.cmd install
+npm.cmd ci
 npm.cmd run dev
 ```
 
@@ -28,11 +25,20 @@ npm.cmd run preview  # 预览构建产物
 
 第 3 周走查勾选：`tools/walkthrough-checklist.md`。矩阵截图素材：`screenshots/`（见该目录 README）。
 
-开发代理：`/api` → `http://localhost:8080`（第 5 周接 Spring Boot 时使用）。页面统一经 `src/api` 门面调用；当前实现仍落在 `src/mock/`，Axios 客户端在 `src/api/client.ts` 预留。
+开发代理把 `/api` 转到 `http://localhost:8080`。页面统一经 `src/api` 门面调用，登录使用后端的 JWT，刷新时通过 `/api/auth/me` 恢复用户信息。
 
-## 演示账号
+## 演示账号与假数据走查
 
-密码不写在页面常驻区域，开发期登录页提供快捷登录按钮。也可直接打开：
+默认模式使用根 README 里的 Spring Boot 账号。先用管理员在 `/admin/ops?tab=config` 打开模拟回复，再用学生账号走主流程。
+
+复现第 3 周截图时，在独立终端启用假数据模式。
+
+```powershell
+$env:VITE_API_MODE = 'mock'
+npm.cmd run dev
+```
+
+假数据模式保留快捷登录。
 
 - `/login?demo=student`
 - `/login?demo=teacher`
@@ -70,7 +76,7 @@ npm.cmd run preview  # 预览构建产物
 src/layouts/          学生布局 / 管理布局
 src/views/            12 个页面
 src/mock/             假数据与业务规则（对齐 prototype）
-src/api/client.ts     Axios 预留
+src/api/client.ts     Axios 请求与 Bearer 认证
 src/assets/styles/    视觉基线（主色 #1F4E79 等）
 ```
 

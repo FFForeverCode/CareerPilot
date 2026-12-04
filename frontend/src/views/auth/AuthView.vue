@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { useMock } from '@/api/client'
 import { CAREER_DATA } from '@/mock/seed.js'
 import { HOME_BY_ROLE, TEXTS } from '@/constants/texts'
 
@@ -13,52 +14,62 @@ const auth = useAuthStore()
 const isReg = computed(() => route.meta.mode === 'register' || route.path.endsWith('/register'))
 const studentNo = ref('')
 const password = ref('')
+const submitting = ref(false)
 
 function goHome(role: string) {
   router.push(HOME_BY_ROLE[role] || '/home')
 }
 
 /** 走查/截图用：/login?demo=student|teacher|admin */
-onMounted(() => {
+onMounted(async () => {
+  if (!useMock) return
   const demo = String(route.query.demo || '')
   if (demo === 'student' || demo === 'teacher' || demo === 'admin') {
-    if (auth.user) auth.logout()
-    demoLogin(demo)
+    if (auth.user) await auth.logout()
+    await demoLogin(demo)
   }
 })
 
-function onSubmit() {
-  const payload = { studentNo: studentNo.value, password: password.value }
-  if (isReg.value) {
-    const res = auth.register(payload.studentNo, payload.password)
-    if (!res.ok) {
-      ElMessage.error(res.msg)
-      return
+async function onSubmit() {
+  if (submitting.value) return
+  submitting.value = true
+  try {
+    if (isReg.value) {
+      const result = await auth.register(studentNo.value, password.value)
+      if (!result.success) {
+        ElMessage.error(result.message)
+        return
+      }
+      ElMessage.success(result.message || '注册成功。')
+      password.value = ''
+      await router.push('/login')
+    } else {
+      await signIn(studentNo.value, password.value)
     }
-    ElMessage.success(res.msg || '注册成功')
-    router.push('/login')
-    studentNo.value = ''
-    password.value = ''
-    return
+  } finally {
+    submitting.value = false
   }
-  const res = auth.login(payload.studentNo, payload.password)
-  if (!res.ok || !res.data) {
-    ElMessage.error(res.msg)
-    return
-  }
-  ElMessage.success(res.msg || '登录成功')
-  goHome(res.data.role)
 }
 
-function demoLogin(key: 'student' | 'teacher' | 'admin') {
-  const acc = CAREER_DATA.DEMO_ACCOUNTS[key]
-  const res = auth.login(acc.studentNo, acc.password)
-  if (!res.ok || !res.data) {
-    ElMessage.error(res.msg)
+async function signIn(studentNo: string, password: string) {
+  const result = await auth.login(studentNo, password)
+  if (!result.success || !result.data) {
+    ElMessage.error(result.message)
     return
   }
-  ElMessage.success('登录成功')
-  goHome(res.data.role)
+  ElMessage.success(result.message || '登录成功。')
+  goHome(result.data.user.role)
+}
+
+async function demoLogin(key: 'student' | 'teacher' | 'admin') {
+  if (!useMock || submitting.value) return
+  submitting.value = true
+  try {
+    const account = CAREER_DATA.DEMO_ACCOUNTS[key]
+    await signIn(account.studentNo, account.password)
+  } finally {
+    submitting.value = false
+  }
 }
 </script>
 
@@ -116,7 +127,7 @@ function demoLogin(key: 'student' | 'teacher' | 'admin') {
           <div v-if="isReg" class="notice notice-accent">
             仅学生可在此注册。就业指导老师由管理员创建，系统管理员由初始化配置生成。本系统不提供短信 / 邮箱找回与统一身份认证。
           </div>
-          <button class="btn btn-primary btn-block" type="submit">{{ isReg ? '注册' : '登录' }}</button>
+          <button class="btn btn-primary btn-block" type="submit" :disabled="submitting">{{ isReg ? '注册' : '登录' }}</button>
         </form>
 
         <p class="auth-switch">
@@ -129,7 +140,7 @@ function demoLogin(key: 'student' | 'teacher' | 'admin') {
           </template>
         </p>
 
-        <div v-if="!isReg" class="demo-box">
+        <div v-if="useMock && !isReg" class="demo-box">
           <div class="demo-title">体验账号登录</div>
           <div class="row">
             <button class="btn btn-ghost btn-sm" type="button" @click="demoLogin('student')">学生</button>

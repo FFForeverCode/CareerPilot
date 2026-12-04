@@ -2,7 +2,7 @@
 
 基于 AI 智能体的大学生职业生涯规划系统。项目编号 SE2313-01，班级软 2313，周期 2026-11-03 至 2026-12-28。
 
-当前仓库有实训文档、页面原型（`prototype/`）、数据库设计（`文档/04-数据库设计/`）、Vue 3 前端（`frontend/`，假数据可点通 12 路由）、接口说明（`文档/05-接口设计/`）和 Spring Boot 后端（`backend/`）。运行时 `career.db` 在后端工作目录生成，不提交。模型密钥只放环境变量 `CAREERPILOT_API_KEY`，不提交。
+当前仓库有实训文档、页面原型（`prototype/`）、数据库设计（`文档/04-数据库设计/`）、Vue 3 前端（`frontend/`，默认调用 Spring Boot，支持独立假数据走查）、接口说明（`文档/05-接口设计/`）和 Spring Boot 后端（`backend/`）。运行时 `career.db` 在后端工作目录生成，不提交。模型密钥只放环境变量 `CAREERPILOT_API_KEY`，不提交。
 
 ## 项目选题
 
@@ -131,7 +131,7 @@ AI智能体可根据用户职业档案和岗位信息调用相关业务工具，
 | `文档/03-测试成绩书`  | 单体测试成绩书。Excel 记录 OK / NG，Markdown 便于阅读 |
 | `文档/04-数据库设计` | 数据库设计说明、建表脚本、种子脚本和验收查询 |
 | `文档/05-接口设计` | 前后端接口能力合同（Markdown） |
-| `frontend/` | Vue 3 正式前端工程（当前仍走本地假数据，尚未改接 Spring Boot） |
+| `frontend/` | Vue 3 前端，默认经 `/api` 调用 Spring Boot |
 | `backend/` | JDK 17 + Spring Boot 3 后端。启动时建表并写入种子 |
 | `文档/模版`        | 课程下发的需求定义书、需求跟踪矩阵和测试成绩书模版              |
 
@@ -151,9 +151,9 @@ AI智能体可根据用户职业档案和岗位信息调用相关业务工具，
 
 ## 运行与演示
 
-页面走查和后端接口验收可以分开做。页面仍使用 `frontend/src/mock/` 里的假数据；Spring Boot 在 `backend/` 独立提供接口。两套账号的学号相同，密码不同，演示时按下面的表选用。密码只写在本文，不要写到网页上。
+页面默认调用 Spring Boot，再由后端读写 SQLite。独立的假数据走查通过 `VITE_API_MODE=mock` 启用。两套账号的学号相同，密码不同，演示时按下表选用。
 
-| 角色 | 学号 | 页面密码 | 后端密码 |
+| 角色 | 学号 | 假数据模式密码 | Spring Boot 密码 |
 | --- | --- | --- | --- |
 | 管理员 | 20230000001 | Adm123456 | Admin123456 |
 | 老师 | 20230009001 | Tea123456 | Teacher123456 |
@@ -165,20 +165,40 @@ AI智能体可根据用户职业档案和岗位信息调用相关业务工具，
 
 | 部分 | 要求 |
 | --- | --- |
-| 页面 | Node.js 18 及以上 |
+| 页面 | Node.js 20.19+（20.x）或 22.12 及以上 |
 | 后端 | JDK 17、Maven 3.9。`JAVA_HOME` 指向 JDK 17 |
 | 数据库 | 不单独安装。启动后端后在 `backend/career.db` 生成 |
 | 模型 | 可选。环境变量 `CAREERPILOT_API_KEY`。不设置时用模拟回复演示 |
 
 PowerShell 若提示禁止运行脚本，用 `npm.cmd`，不要用 `npm`。
 
-### 1. 页面演示
+### 1. 前后端联调演示
 
-这条路径不访问 Spring Boot。适合走查 12 个路由和截图。
+先在 `backend` 目录启动 Spring Boot，另开终端在 `frontend` 目录启动 Vite。
+
+```powershell
+# 后端终端
+cd backend
+mvn spring-boot:run
+```
+
+```powershell
+# 前端终端
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+打开 `http://127.0.0.1:5173`，使用上表 Spring Boot 账号登录。管理员进入 `/admin/ops?tab=config` 打开并保存「模拟回复开关」。退出后注册新学生或用种子学生登录，完成档案、测评、推荐、对话和方案。对话页面应显示模拟回复黄条，方案详情刷新后仍可打开。老师可用学号查学生并写评语。
+
+### 2. 独立假数据走查
+
+这条路径适合复现第 3 周页面走查和截图。在一个独立的开发终端启动。
 
 ```powershell
 cd frontend
-npm.cmd install
+npm.cmd ci
+$env:VITE_API_MODE = 'mock'
 npm.cmd run dev
 ```
 
@@ -197,7 +217,7 @@ npm.cmd run dev
 
 更细的勾选表在 `frontend/tools/walkthrough-checklist.md`。截图对照在 `frontend/screenshots/README.md`。
 
-### 2. 后端接口演示
+### 3. 后端接口演示
 
 另开一个终端，在 `backend` 目录启动。数据库文件生成在这个目录，不要在仓库根目录启动。
 
@@ -256,11 +276,11 @@ Invoke-RestMethod -Method Put -Uri "http://localhost:8080/api/plans/$($plan.data
 
 老师请求学生对话接口会得到 403。学生请求 `/api/admin/stats` 也会得到 403。
 
-### 3. 删库重建
+### 4. 删库重建
 
 停掉后端进程，在 `backend` 目录删除 `career.db`、`career.db-wal`、`career.db-shm`，再执行 `mvn spring-boot:run`。启动后应重新出现 14 张表、24 道题、8 个方向、教学演示公告和上表三个后端账号。模拟回复会恢复为关闭，演示对话前需要再打开一次。含真实对话的数据库文件不要提交。
 
-### 4. 改用真实模型
+### 5. 改用真实模型
 
 在启动后端的终端设置环境变量后再启动：
 
@@ -278,10 +298,10 @@ mvn spring-boot:run
 | 页面原型 | 已完成（2026-11-11） | `prototype/` |
 | 数据库设计 | 已完成（2026-11-12），本机 SQLite 建库与验收查询验证通过 | `文档/04-数据库设计/` |
 | Vue 3 前端 | 进行中（2026-11-20）：12 路由假数据可点；全量 API 门面；矩阵图 1～13 截图素材已齐 | `frontend/`、`frontend/screenshots/` |
-| 接口说明 | V0.3（后端已按路径实现；前端门面仍走 mock） | `文档/05-接口设计/接口说明.md` |
+| 接口说明 | V0.4（前端默认使用真实接口，保留显式假数据模式） | `文档/05-接口设计/接口说明.md` |
 | Spring Boot 工程 | 进行中（2026-12-03）：API-01～16 已实现；`mvn test` 通过 | `backend/` |
 | 运行时 `career.db` | 启动时按脚本生成，删掉后重启会重建 | 后端工作目录 `career.db` |
-| 前端接真实接口 | 未开始 | `frontend/src/api` 仍走 mock |
+| 前端接真实接口 | 进行中（2026-12-04）：学生主流程已完成本机联调，按周验收与签字待收口 | `frontend/src/api` |
 
 启动命令、两套演示账号和逐步点击、接口请求见上文「运行与演示」。
 

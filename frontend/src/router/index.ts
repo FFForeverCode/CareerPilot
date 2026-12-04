@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useMock } from '@/api/client'
 import { HOME_BY_ROLE } from '@/constants/texts'
 import { ElMessage } from 'element-plus'
 
@@ -84,18 +85,19 @@ const router = createRouter({
   },
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore()
-  auth.syncFromMock()
+  await auth.restoreSession()
 
   if (to.meta.public) {
     /* ?demo= 用于走查快捷切角色，允许已登录时仍进入登录页 */
-    if (to.query.demo) return true
+    if (useMock && to.query.demo) return true
     if (auth.user) return HOME_BY_ROLE[auth.user.role]
     return true
   }
 
   if (!auth.user) return '/login'
+  if (to.path === '/') return auth.homePath
 
   const roles = (to.meta.roles as string[] | undefined)
     || (to.matched.map((r) => r.meta.roles as string[] | undefined).find(Boolean))

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { adminApi } from '@/api'
 import { CAREER_DATA } from '@/mock/seed.js'
 
-const qData = ref(adminApi.listQuestions())
-const dData = ref(adminApi.listDirections())
+const qData = ref<Awaited<ReturnType<typeof adminApi.listQuestions>> | null>(null)
+const dData = ref<Awaited<ReturnType<typeof adminApi.listDirections>> | null>(null)
 const tab = ref<'questions' | 'directions'>('questions')
 
 const qForm = reactive({
@@ -25,35 +25,38 @@ const dForm = reactive({
   action2: '',
 })
 
-function refresh() {
-  qData.value = adminApi.listQuestions()
-  dData.value = adminApi.listDirections()
+async function refresh() {
+  const [questions, directions] = await Promise.all([adminApi.listQuestions(), adminApi.listDirections()])
+  qData.value = questions
+  dData.value = directions
 }
 
-function addQuestion() {
-  const res = adminApi.addQuestion({ ...qForm })
+onMounted(refresh)
+
+async function addQuestion() {
+  const res = await adminApi.addQuestion({ ...qForm })
   if (!res.success) {
     ElMessage.error(res.message)
     return
   }
   ElMessage.success(res.message)
   Object.assign(qForm, { stem: '', optionA: '', typeA: 'R', optionB: '', typeB: 'I' })
-  refresh()
+  await refresh()
 }
 
-function toggleQuestion(id: number, enabled: boolean) {
-  const res = adminApi.setQuestionEnabled(id, enabled)
+async function toggleQuestion(id: number, enabled: boolean) {
+  const res = await adminApi.setQuestionEnabled(id, enabled)
   if (!res.success) {
     ElMessage.error(res.message)
     return
   }
   ElMessage.success(res.message)
-  refresh()
+  await refresh()
 }
 
-function addDirection() {
+async function addDirection() {
   const tags = dForm.tagsText.split(',').map((s) => s.trim()).filter(Boolean)
-  const res = adminApi.addDirection({
+  const res = await adminApi.addDirection({
     name: dForm.name,
     category: dForm.category,
     tags,
@@ -66,17 +69,17 @@ function addDirection() {
   }
   ElMessage.success(res.message)
   Object.assign(dForm, { name: '', category: '就业', tagsText: 'I,C', summary: '', action1: '', action2: '' })
-  refresh()
+  await refresh()
 }
 
-function setStatus(id: number, status: boolean) {
-  const res = adminApi.setDirectionStatus(id, status)
+async function setStatus(id: number, status: boolean) {
+  const res = await adminApi.setDirectionStatus(id, status)
   if (!res.success) {
     ElMessage.error(res.message)
     return
   }
   ElMessage.success(res.message)
-  refresh()
+  await refresh()
 }
 </script>
 
@@ -98,12 +101,12 @@ function setStatus(id: number, status: boolean) {
       <div class="card">
         <div class="card-head">
           <div class="card-title">题目列表</div>
-          <div class="card-sub">当前启用 {{ (qData.data as any)?.enabledCount || 0 }} 道题目</div>
+          <div class="card-sub">当前启用 {{ (qData?.data as any)?.enabledCount || 0 }} 道题目</div>
         </div>
         <table>
           <thead><tr><th>#</th><th>题干</th><th>A</th><th>B</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
-            <tr v-for="q in (qData.data as any)?.questions || []" :key="q.id">
+            <tr v-for="q in (qData?.data as any)?.questions || []" :key="q.id">
               <td>{{ q.id }}</td>
               <td>{{ q.stem }}</td>
               <td>{{ q.typeA }}</td>
@@ -143,7 +146,7 @@ function setStatus(id: number, status: boolean) {
         <table>
           <thead><tr><th>名称</th><th>类别</th><th>标签</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
-            <tr v-for="d in (dData.data as any)?.directions || []" :key="d.id">
+            <tr v-for="d in (dData?.data as any)?.directions || []" :key="d.id">
               <td>{{ d.name }}</td>
               <td>{{ d.category }}</td>
               <td>{{ d.tags.join(',') }}</td>

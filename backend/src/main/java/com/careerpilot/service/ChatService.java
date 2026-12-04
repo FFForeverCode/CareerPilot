@@ -222,7 +222,7 @@ public class ChatService {
 
     private ChatSession own(Long userId, Long sessionId) {
         return sessions.findByIdAndUserIdAndDeletedFlag(sessionId, userId, 0)
-                .orElseThrow(() -> new ApiException("会话不存在或已删除。"));
+                .orElseThrow(() -> ApiException.forbidden("没有权限访问此会话，或会话已删除。"));
     }
 
     private SysConfig config() {

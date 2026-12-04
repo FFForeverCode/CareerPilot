@@ -1,23 +1,16 @@
 import { API } from '@/mock/api.js'
+import { request, useMock } from '../client'
 import { fromMock } from '../mockAdapter'
-import type { ApiResult } from '../types'
+import type { ApiResult, ProfileData, ProfileForm } from '../types'
 
-/** API-03 学业档案 */
-export function getProfile(userId: number): ApiResult<{
-  profile: Record<string, unknown>
-  phoneMasked: string
-  missing?: string[]
-  completeFlag?: number
-}> {
-  return fromMock(API.getProfile(userId))
+export async function getProfile(userId: number): Promise<ApiResult<ProfileData>> {
+  if (useMock) return fromMock(API.getProfile(userId))
+  return request('GET', '/profile')
 }
 
-export function saveProfile(userId: number, form: Record<string, unknown>): ApiResult<{
-  profile: Record<string, unknown>
-  missing: string[]
-  completeFlag: number
-}> {
-  return fromMock(API.saveProfile(userId, form))
+export async function saveProfile(userId: number, form: Omit<ProfileForm, 'phone'> & { phone?: string }): Promise<ApiResult<ProfileData>> {
+  if (useMock) return fromMock(API.saveProfile(userId, form))
+  return request('PUT', '/profile', form)
 }
 
 export function maskPhone(phone: string): string {

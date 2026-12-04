@@ -56,6 +56,12 @@ public class ManageController {
         return ApiResponse.ok("已获取学生方案。", planService.plansOf(id));
     }
 
+    @GetMapping("/api/admin/students")
+    public ApiResponse<?> studentOptions() {
+        CurrentUser.require();
+        return ApiResponse.ok("已获取学生名单。", adminService.studentOptions());
+    }
+
     @PostMapping("/api/admin/users/{id}/reset-password")
     public ApiResponse<?> reset(@PathVariable Long id) {
         UserPrincipal principal = CurrentUser.require();

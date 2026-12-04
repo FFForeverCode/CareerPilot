@@ -3,33 +3,44 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { metaApi, planApi, teacherApi } from '@/api'
+import type { TeacherStudent } from '@/api/modules/teacher'
 
 const router = useRouter()
 const route = useRoute()
 const keyword = ref('')
-const listRes = ref(teacherApi.searchStudents(''))
-const selectedId = ref<number | null>(null)
-const detail = ref<any>(null)
+const listRes = ref<Awaited<ReturnType<typeof teacherApi.searchStudents>> | null>(null)
+const selected = ref<TeacherStudent | null>(null)
+const detail = ref<Awaited<ReturnType<typeof teacherApi.getStudentDetail>>['data']>(null)
 const commentText = ref('')
+const saving = ref(false)
+let searchSequence = 0
+let detailSequence = 0
 
-function search() {
-  listRes.value = teacherApi.searchStudents(keyword.value)
+async function search() {
+  const sequence = ++searchSequence
+  const response = await teacherApi.searchStudents(keyword.value)
+  if (sequence === searchSequence) listRes.value = response
 }
 
-function openStudent(id: number) {
-  selectedId.value = id
-  const res = teacherApi.getStudentDetail(id)
-  if (!res.success) {
-    ElMessage.error(res.message)
+async function openStudent(student: TeacherStudent) {
+  const sequence = ++detailSequence
+  selected.value = student
+  if (detail.value?.student.id !== student.id) detail.value = null
+  const result = await teacherApi.getStudentDetail(student)
+  if (sequence !== detailSequence) return
+  if (!result.success || !result.data) {
+    ElMessage.error(result.message)
     return
   }
-  detail.value = res.data
+  detail.value = result.data
   commentText.value = ''
 }
 
-onMounted(() => {
-  const sid = Number(route.query.studentId)
-  if (sid) openStudent(sid)
+onMounted(async () => {
+  await search()
+  const id = Number(route.query.studentId)
+  const student = listRes.value?.data?.list.find((item) => item.id === id)
+  if (student) await openStudent(student)
 })
 
 function typeName(code: string) {
@@ -37,6 +48,9 @@ function typeName(code: string) {
 }
 
 async function saveComment(planId: number, hasOld: boolean) {
+  if (saving.value) return
+  const student = selected.value
+  const content = commentText.value
   if (hasOld) {
     try {
       await ElMessageBox.confirm('该方案已有评语，覆盖前请确认。', '覆盖评语', {
@@ -48,13 +62,16 @@ async function saveComment(planId: number, hasOld: boolean) {
       return
     }
   }
-  const res = planApi.saveComment(planId, commentText.value)
-  if (!res.success) {
-    ElMessage.error(res.message)
-    return
+  if (saving.value || !student || student.id !== selected.value?.id) return
+  saving.value = true
+  const result = await planApi.saveComment(planId, content, hasOld)
+  if (result.success) {
+    ElMessage.success(result.message)
+    if (selected.value?.id === student.id) await openStudent(student)
+  } else {
+    ElMessage.error(result.message)
   }
-  ElMessage.success(res.message)
-  if (selectedId.value) openStudent(selectedId.value)
+  saving.value = false
 }
 </script>
 
@@ -77,15 +94,17 @@ async function saveComment(planId: number, hasOld: boolean) {
         <table>
           <thead><tr><th>姓名</th><th>学号</th><th>方案数</th><th></th></tr></thead>
           <tbody>
-            <tr v-for="s in (listRes.data as any)?.list || []" :key="s.id">
+            <tr v-for="s in listRes?.data?.list || []" :key="s.id">
               <td>{{ s.name }}</td>
               <td>{{ s.studentNo }}</td>
               <td>{{ s.planCount }}</td>
-              <td><button class="btn btn-ghost btn-sm" type="button" @click="openStudent(s.id)">打开</button></td>
+              <td><button class="btn btn-ghost btn-sm" type="button" @click="openStudent(s)">打开</button></td>
             </tr>
           </tbody>
         </table>
-        <div v-if="!((listRes.data as any)?.list || []).length" class="empty" style="margin-top: 12px">没有匹配的学生</div>
+        <div v-if="!listRes?.data?.list.length" class="empty" style="margin-top: 12px">
+          {{ !listRes ? '正在加载学生列表…' : listRes.success ? '没有匹配的学生' : listRes.message }}
+        </div>
       </div>
 
       <div class="card" v-if="detail">
@@ -99,7 +118,7 @@ async function saveComment(planId: number, hasOld: boolean) {
           <dt>最近测评</dt>
           <dd>
             <template v-if="detail.latest">
-              {{ typeName(detail.latest.top1) }}、{{ typeName(detail.latest.top2) }}（{{ detail.latest.at }}）
+              {{ typeName(detail.latest.top1) }}、{{ typeName(detail.latest.top2) }}（{{ detail.latest.createdAt || detail.latest.at }}）
             </template>
             <template v-else>暂无</template>
           </dd>
@@ -117,7 +136,7 @@ async function saveComment(planId: number, hasOld: boolean) {
               </div>
               <button class="btn btn-ghost btn-sm" type="button" @click="router.push(`/plans/${p.id}`)">看详情</button>
             </div>
-            <div class="hint" style="margin-top: 8px">原评语：{{ p.comment || '暂无' }}</div>
+            <div class="hint" style="margin-top: 8px">原评语：{{ p.comment || (p.hasComment ? '已有评语，可在详情查看' : '暂无') }}</div>
           </div>
         </div>
 
@@ -132,7 +151,7 @@ async function saveComment(planId: number, hasOld: boolean) {
               :key="'c' + p.id"
               class="btn btn-primary btn-sm"
               type="button"
-              @click="saveComment(p.id, !!p.comment)"
+              :disabled="saving" @click="saveComment(p.id, p.hasComment || !!p.comment)"
             >
               保存到方案 #{{ p.id }}
             </button>

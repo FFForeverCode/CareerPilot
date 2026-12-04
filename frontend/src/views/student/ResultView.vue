@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { assessmentApi, metaApi } from '@/api'
 import { CAREER_DATA } from '@/mock/seed.js'
@@ -7,10 +8,12 @@ import { TEXTS } from '@/constants/texts'
 
 const router = useRouter()
 const auth = useAuthStore()
-const res = assessmentApi.getResults(auth.user!.id)
-const latest = res.success ? (res.data?.latest as any) : null
-const list = res.success ? ((res.data?.list as any[]) || []) : []
-const maxScore = latest ? Math.max(...Object.values(latest.scores as Record<string, number>)) : 1
+const result = ref<Awaited<ReturnType<typeof assessmentApi.getResults>> | null>(null)
+const latest = computed(() => result.value?.data?.latest)
+const list = computed(() => result.value?.data?.list ?? [])
+const maxScore = computed(() => Math.max(1, ...Object.values(latest.value?.scores ?? {})))
+
+onMounted(async () => { result.value = await assessmentApi.getResults(auth.user!.id) })
 
 function typeName(code: string) {
   return metaApi.typeName(code)
@@ -32,13 +35,15 @@ function typeName(code: string) {
 
     <div class="notice notice-warn" style="margin-bottom: 16px">{{ TEXTS.T03 }}</div>
 
-    <div v-if="!latest" class="card">
+    <div v-if="!result" class="card"><div class="empty">正在加载测评结果…</div></div>
+    <div v-else-if="!result.success" class="card"><div class="empty">{{ result.message }}</div></div>
+    <div v-else-if="!latest" class="card">
       <div class="empty">还没有测评结果，请先完成测评。</div>
     </div>
 
     <template v-else>
       <div class="card">
-        <div class="card-head"><div class="card-title">前两型</div><div class="card-sub">{{ latest.at }}</div></div>
+        <div class="card-head"><div class="card-title">前两型</div><div class="card-sub">{{ latest.createdAt || latest.at }}</div></div>
         <div class="top2">
           <div class="t2-card">
             <div class="t2-rank">第一</div>
@@ -71,7 +76,7 @@ function typeName(code: string) {
           <thead><tr><th>时间</th><th>前两型</th><th>并列</th></tr></thead>
           <tbody>
             <tr v-for="item in list" :key="item.id">
-              <td>{{ item.at }}</td>
+              <td>{{ item.createdAt || item.at }}</td>
               <td>{{ typeName(item.top1) }}、{{ typeName(item.top2) }}</td>
               <td>{{ item.tie ? '是' : '否' }}</td>
             </tr>

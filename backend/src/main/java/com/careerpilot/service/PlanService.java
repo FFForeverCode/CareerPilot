@@ -139,7 +139,9 @@ public class PlanService {
         if (!"student".equals(actor.role()) && !"teacher".equals(actor.role())) {
             throw ApiException.forbidden("没有权限查看方案。");
         }
-        return row(plan, true);
+        Map<String, Object> detail = row(plan, true);
+        users.findById(plan.userId).ifPresent(owner -> detail.put("ownerName", owner.realName));
+        return detail;
     }
 
     @Transactional
