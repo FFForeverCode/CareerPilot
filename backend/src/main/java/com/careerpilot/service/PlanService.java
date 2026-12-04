@@ -22,6 +22,7 @@ import com.careerpilot.security.UserPrincipal;
 import com.careerpilot.common.Times;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -44,12 +45,13 @@ public class PlanService {
     private final RecommendService recommendService;
     private final CareerModelClient modelClient;
     private final AuditService auditService;
+    private final TransactionTemplate transactions;
 
     public PlanService(CareerPlanRepository plans, PlanCommentRepository comments, SysUserRepository users,
                        com.careerpilot.persistence.StudentProfileRepository profileRepository,
                        AssessmentResultRepository results, DirectionItemRepository directions,
                        ChatSessionRepository sessions, SysConfigRepository configs, RecommendService recommendService,
-                       CareerModelClient modelClient, AuditService auditService) {
+                       CareerModelClient modelClient, AuditService auditService, TransactionTemplate transactions) {
         this.plans = plans;
         this.comments = comments;
         this.users = users;
@@ -61,6 +63,7 @@ public class PlanService {
         this.recommendService = recommendService;
         this.modelClient = modelClient;
         this.auditService = auditService;
+        this.transactions = transactions;
     }
 
     @Transactional(readOnly = true)
@@ -74,8 +77,38 @@ public class PlanService {
         return data;
     }
 
-    @Transactional
     public Map<String, Object> generate(Long userId, Long sessionId, String supplied) {
+        PreparedPlan prepared = transactions.execute(status -> preparePlan(userId, sessionId, supplied));
+        String content = prepared.content();
+        if (prepared.prompt() != null) {
+            SysConfig config = prepared.config();
+            // Keep the SQLite connection free while the upstream service responds.
+            content = modelClient.complete(config.apiUrl, config.modelName, config.timeoutSeconds, prepared.prompt());
+        }
+        String generatedContent = content;
+        return transactions.execute(status -> {
+            generationConfig(userId, sessionId);
+            return savePlan(userId, sessionId, generatedContent, prepared.mock());
+        });
+    }
+
+    private record PreparedPlan(String content, boolean mock, SysConfig config, String prompt) {
+    }
+
+    private PreparedPlan preparePlan(Long userId, Long sessionId, String supplied) {
+        SysConfig config = generationConfig(userId, sessionId);
+        String content = supplied == null ? "" : supplied.trim();
+        boolean mock = config.mockOn != null && config.mockOn == 1;
+        if (!content.isEmpty()) {
+            return new PreparedPlan(content, mock, config, null);
+        }
+        if (mock) {
+            return new PreparedPlan(buildMockPlan(userId), true, config, null);
+        }
+        return new PreparedPlan(null, false, config, planPrompt(userId));
+    }
+
+    private SysConfig generationConfig(Long userId, Long sessionId) {
         SysConfig config = configs.findById(1L).orElseThrow(() -> new ApiException("系统参数不存在。"));
         if (config.assistantOn == null || config.assistantOn != 1) {
             throw new ApiException(Texts.T08 + "，暂时不能生成方案。");
@@ -88,15 +121,10 @@ public class PlanService {
             sessions.findByIdAndUserIdAndDeletedFlag(sessionId, userId, 0)
                     .orElseThrow(() -> new ApiException("会话不存在或已删除。"));
         }
-        String content = supplied == null ? "" : supplied.trim();
-        boolean mock = config.mockOn != null && config.mockOn == 1;
-        if (content.isEmpty()) {
-            if (mock) {
-                content = buildMockPlan(userId);
-            } else {
-                content = modelClient.complete(config.apiUrl, config.modelName, config.timeoutSeconds, planPrompt(userId));
-            }
-        }
+        return config;
+    }
+
+    private Map<String, Object> savePlan(Long userId, Long sessionId, String content, boolean mock) {
         if (content.length() > 5000) {
             throw new ApiException("方案正文过长，没有保存。");
         }
