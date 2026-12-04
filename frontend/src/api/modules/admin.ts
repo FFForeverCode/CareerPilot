@@ -13,6 +13,20 @@ interface Config {
 }
 
 interface StudentOption { id: number; name: string; studentNo: string }
+type QuestionDraft = {
+  stem: string
+  optionA: string
+  typeA: string
+  optionB: string
+  typeB: string
+}
+
+export interface AdminQuestion extends QuestionDraft {
+  id: number
+  enabled: number | boolean
+  answered: boolean
+}
+
 interface LogRow {
   id: number
   action: string
@@ -24,14 +38,19 @@ interface LogRow {
   createdAt: string
 }
 
-export async function listQuestions(): Promise<ApiResult> {
+export async function listQuestions(): Promise<ApiResult<{ enabledCount: number; questions: AdminQuestion[] }>> {
   if (useMock) return fromMock(API.adminQuestions())
   return request('GET', '/admin/questions')
 }
 
-export async function addQuestion(payload: Record<string, unknown>): Promise<ApiResult> {
+export async function addQuestion(payload: QuestionDraft): Promise<ApiResult> {
   if (useMock) return fromMock(API.addQuestion(payload))
   return request('POST', '/admin/questions', payload)
+}
+
+export async function updateQuestion(id: number, payload: QuestionDraft): Promise<ApiResult> {
+  if (useMock) return fromMock(API.updateQuestion(id, payload))
+  return request('PUT', `/admin/questions/${id}`, payload)
 }
 
 export async function setQuestionEnabled(id: number, enabled: boolean): Promise<ApiResult> {

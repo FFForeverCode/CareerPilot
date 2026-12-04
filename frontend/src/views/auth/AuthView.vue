@@ -125,7 +125,7 @@ async function demoLogin(key: 'student' | 'teacher' | 'admin') {
             <span class="hint">{{ isReg ? '密码 8～16 位，必须同时包含字母和数字。' : '密码输入以圆点遮蔽。' }}</span>
           </div>
           <div v-if="isReg" class="notice notice-accent">
-            仅学生可在此注册。就业指导老师由管理员创建，系统管理员由初始化配置生成。本系统不提供短信 / 邮箱找回与统一身份认证。
+            仅学生可在此注册。就业指导老师由初始化或管理员创建，系统管理员由初始化配置生成。本系统不提供短信 / 邮箱找回与统一身份认证。
           </div>
           <button class="btn btn-primary btn-block" type="submit" :disabled="submitting">{{ isReg ? '注册' : '登录' }}</button>
         </form>

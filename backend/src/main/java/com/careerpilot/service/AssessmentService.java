@@ -178,12 +178,8 @@ public class AssessmentService {
     public Map<String, Object> updateQuestion(Long adminId, Long id, QuestionBody body) {
         AssessmentQuestion question = questions.findById(id).orElseThrow(() -> new ApiException("题目不存在。"));
         checkQuestion(body);
-        boolean optionsChanged = !question.optionA.equals(body.optionA().trim())
-                || !question.optionB.equals(body.optionB().trim())
-                || !question.typeA.equals(body.typeA().trim())
-                || !question.typeB.equals(body.typeB().trim());
-        if (optionsChanged && answers.existsByQuestionId(id)) {
-            throw new ApiException("这道题已有人作答，不能修改选项。");
+        if (answers.existsByQuestionId(id)) {
+            throw new ApiException("这道题已有人作答，不能修改题干或选项。");
         }
         fill(question, body);
         questions.save(question);
@@ -226,7 +222,9 @@ public class AssessmentService {
         question.optionB = body.optionB().trim();
         question.typeA = body.typeA().trim();
         question.typeB = body.typeB().trim();
-        question.sortNo = body.sortNo() == null ? 0 : body.sortNo();
+        if (body.sortNo() != null) {
+            question.sortNo = body.sortNo();
+        }
     }
 
     private Map<String, Object> studentQuestion(AssessmentQuestion question) {

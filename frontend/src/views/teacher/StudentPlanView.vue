@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { metaApi, planApi, teacherApi } from '@/api'
 import type { TeacherStudent } from '@/api/modules/teacher'
+import { CAREER_DATA } from '@/mock/seed.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -123,6 +124,12 @@ async function saveComment(planId: number, hasOld: boolean) {
             <template v-else>暂无</template>
           </dd>
         </dl>
+        <dl v-if="detail.latest" class="assessment-scores" aria-label="最近测评六型得分">
+          <div v-for="type in CAREER_DATA.HOLLAND" :key="type.code">
+            <dt>{{ type.name }}</dt>
+            <dd>{{ detail.latest.scores[type.code] }}</dd>
+          </div>
+        </dl>
         <div class="notice notice-info" style="margin: 14px 0">为保护学生隐私，此处仅展示最近一次测评类型与得分，不提供逐题答案与对话记录。</div>
 
         <div class="card-title" style="margin-bottom: 10px">已保存方案</div>
@@ -163,3 +170,27 @@ async function saveComment(planId: number, hasOld: boolean) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.assessment-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px 16px;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+.assessment-scores div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+.assessment-scores dt { color: var(--muted); }
+.assessment-scores dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+</style>

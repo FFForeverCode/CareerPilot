@@ -31,4 +31,4 @@ spring:
 careerpilot:
   jwt:
     secret: ${CAREERPILOT_JWT_SECRET:careerpilot-dev-jwt-secret-change-me-32b}
-    expire-hours: 8
+    idle-timeout: 8h

@@ -135,9 +135,6 @@ async function generate() {
     <div class="declaration">{{ TEXTS.T01 }}</div>
     <div v-if="needAssessment" class="notice notice-warn" style="margin-top: 12px">{{ TEXTS.T04 }}</div>
     <div v-if="mockOn" class="notice notice-warn" style="margin-top: 12px">{{ TEXTS.T05 }}</div>
-    <div v-else-if="assistantOn" class="notice notice-info" style="margin-top: 12px">
-      当前未开启模拟回复。请联系管理员在「模型参数」中打开「模拟回复开关」后，再发送消息或生成方案。
-    </div>
     <div v-if="!page" class="card"><div class="empty">正在加载对话…</div></div>
     <div v-else-if="!page.success" class="card"><div class="empty">{{ page.message }}</div></div>
     <div v-else-if="!assistantOn" class="card" style="margin-top: 14px">
@@ -198,7 +195,9 @@ async function generate() {
           <div class="composer-foot">
             <span class="counter" :class="{ warn: content.length > 500 }">{{ content.length }}/500</span>
             <span v-if="readiness && !readiness.success" class="gen-hint">{{ readiness.message }}</span>
-            <span v-else-if="missing.length" class="gen-hint">生成方案还缺：{{ missing.join('、') }}</span>
+            <span v-else-if="missing.length" class="gen-hint">
+              生成方案还缺：{{ missing.join('、') }}<template v-if="missing.includes('份数')">。已达方案份数上限，请先删除一份方案。</template>
+            </span>
             <span v-else class="gen-hint">前置条件已满足，可生成方案</span>
           </div>
         </div>

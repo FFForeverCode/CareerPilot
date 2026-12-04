@@ -35,16 +35,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String token = header.substring(7).trim();
             try {
                 Claims claims = jwtService.parse(token);
-                if (!jwtService.isRevoked(claims.getId())) {
-                    users.findById(Long.valueOf(claims.getSubject())).ifPresent(user -> {
-                        if (user.status != null && user.status == 1) {
-                            UserPrincipal principal = new UserPrincipal(user.id, user.studentNo, user.realName, user.role);
-                            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                                    principal, token, List.of(new SimpleGrantedAuthority(user.role)));
-                            SecurityContextHolder.getContext().setAuthentication(auth);
-                        }
-                    });
-                }
+                users.findById(Long.valueOf(claims.getSubject())).ifPresent(user -> {
+                    if (user.status != null && user.status == 1 && jwtService.renewIfActive(claims.getId())) {
+                        UserPrincipal principal = new UserPrincipal(user.id, user.studentNo, user.realName, user.role);
+                        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                                principal, token, List.of(new SimpleGrantedAuthority(user.role)));
+                        SecurityContextHolder.getContext().setAuthentication(auth);
+                    }
+                });
             } catch (RuntimeException ignored) {
                 SecurityContextHolder.clearContext();
             }
