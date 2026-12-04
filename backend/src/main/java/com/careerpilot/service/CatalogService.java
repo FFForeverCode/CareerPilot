@@ -102,15 +102,18 @@ public class CatalogService {
 
     @Transactional
     public Map<String, Object> saveAnnouncement(Long id, AnnouncementBody body) {
+        if (body == null) {
+            throw new ApiException("请填写公告内容。");
+        }
         Announcement announcement = id == null
                 ? new Announcement()
                 : announcements.findById(id).orElseThrow(() -> new ApiException("公告不存在。"));
-        String title = body == null || body.title() == null ? "" : body.title().trim();
-        String content = body == null || body.content() == null ? "" : body.content().trim();
-        if (title.isEmpty() || title.length() > 40) {
+        String title = body.title() == null ? announcement.title : body.title().trim();
+        String content = body.content() == null ? announcement.content : body.content().trim();
+        if (title == null || title.isEmpty() || title.length() > 40) {
             throw new ApiException("公告标题需要 1～40 字。");
         }
-        if (content.isEmpty() || content.length() > 500) {
+        if (content == null || content.isEmpty() || content.length() > 500) {
             throw new ApiException("公告正文需要 1～500 字。");
         }
         announcement.title = title;

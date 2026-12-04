@@ -12,6 +12,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -51,6 +52,11 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleData(DataIntegrityViolationException ex) {
         log.warn("数据约束未通过：{}", ex.getMostSpecificCause().getMessage());
         return ResponseEntity.ok(ApiResponse.fail("保存失败，请检查填写内容。"));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingResource() {
+        return ResponseEntity.status(404).body(ApiResponse.fail("访问的资源不存在。"));
     }
 
     @ExceptionHandler(Exception.class)

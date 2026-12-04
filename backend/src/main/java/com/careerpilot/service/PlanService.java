@@ -125,12 +125,12 @@ public class PlanService {
     }
 
     private Map<String, Object> savePlan(Long userId, Long sessionId, String content, boolean mock) {
-        if (content.length() > 5000) {
+        if (content != null && content.length() > 5000) {
             throw new ApiException("方案正文过长，没有保存。");
         }
-        String titleError = Rules.planTitleError(content);
-        if (titleError != null) {
-            throw new ApiException(titleError);
+        String contentError = Rules.planContentError(content);
+        if (contentError != null) {
+            throw new ApiException(contentError);
         }
         String bookError = Rules.bookNameError(content, libraryNames());
         if (bookError != null) {

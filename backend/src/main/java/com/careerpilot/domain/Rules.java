@@ -167,17 +167,21 @@ public final class Rules {
         return null;
     }
 
-    public static String planTitleError(String content) {
+    public static String planContentError(String content) {
         List<String> missing = new ArrayList<>();
         for (String title : Texts.PLAN_TITLES) {
             if (content == null || !content.contains(title)) {
                 missing.add(title);
             }
         }
-        if (missing.isEmpty()) {
-            return null;
+        if (!missing.isEmpty()) {
+            return "方案缺少标题：" + String.join("、", missing) + "，没有保存。";
         }
-        return "方案缺少标题：" + String.join("、", missing) + "，没有保存。";
+        String body = content;
+        for (String title : Texts.PLAN_TITLES) {
+            body = body.replace(title, "");
+        }
+        return body.isBlank() ? "方案正文为空，没有保存。" : null;
     }
 
     public static List<String> bookNames(String content) {

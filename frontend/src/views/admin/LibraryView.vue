@@ -1,20 +1,25 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { adminApi } from '@/api'
+import type { AdminQuestion } from '@/api/modules/admin'
 import { CAREER_DATA } from '@/mock/seed.js'
 
 const qData = ref<Awaited<ReturnType<typeof adminApi.listQuestions>> | null>(null)
 const dData = ref<Awaited<ReturnType<typeof adminApi.listDirections>> | null>(null)
 const tab = ref<'questions' | 'directions'>('questions')
+const editingQuestionId = ref<number | null>(null)
+const questionStemInput = ref<HTMLInputElement | null>(null)
+const savingQuestion = ref(false)
 
-const qForm = reactive({
+const initialQuestion = {
   stem: '',
   optionA: '',
   typeA: 'R',
   optionB: '',
   typeB: 'I',
-})
+}
+const qForm = reactive({ ...initialQuestion })
 
 const dForm = reactive({
   name: '',
@@ -33,15 +38,37 @@ async function refresh() {
 
 onMounted(refresh)
 
-async function addQuestion() {
-  const res = await adminApi.addQuestion({ ...qForm })
-  if (!res.success) {
-    ElMessage.error(res.message)
-    return
+async function editQuestion(question: AdminQuestion) {
+  const { id, stem, optionA, typeA, optionB, typeB } = question
+  editingQuestionId.value = id
+  Object.assign(qForm, { stem, optionA, typeA, optionB, typeB })
+  await nextTick()
+  questionStemInput.value?.focus()
+}
+
+function clearQuestionForm() {
+  editingQuestionId.value = null
+  Object.assign(qForm, initialQuestion)
+}
+
+async function saveQuestion() {
+  if (savingQuestion.value) return
+  savingQuestion.value = true
+  try {
+    const id = editingQuestionId.value
+    const response = id === null
+      ? await adminApi.addQuestion({ ...qForm })
+      : await adminApi.updateQuestion(id, { ...qForm })
+    if (!response.success) {
+      ElMessage.error(response.message)
+      return
+    }
+    clearQuestionForm()
+    qData.value = await adminApi.listQuestions()
+    ElMessage.success(response.message)
+  } finally {
+    savingQuestion.value = false
   }
-  ElMessage.success(res.message)
-  Object.assign(qForm, { stem: '', optionA: '', typeA: 'R', optionB: '', typeB: 'I' })
-  await refresh()
 }
 
 async function toggleQuestion(id: number, enabled: boolean) {
@@ -101,43 +128,50 @@ async function setStatus(id: number, status: boolean) {
       <div class="card">
         <div class="card-head">
           <div class="card-title">题目列表</div>
-          <div class="card-sub">当前启用 {{ (qData?.data as any)?.enabledCount || 0 }} 道题目</div>
+          <div v-if="qData?.data" class="card-sub">当前启用 {{ qData.data.enabledCount }} 道题目</div>
         </div>
-        <table>
+        <div v-if="!qData?.data" class="empty">{{ qData?.message || '正在加载题目…' }}</div>
+        <table v-else>
           <thead><tr><th>#</th><th>题干</th><th>A</th><th>B</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
-            <tr v-for="q in (qData?.data as any)?.questions || []" :key="q.id">
+            <tr v-for="q in qData.data.questions" :key="q.id">
               <td>{{ q.id }}</td>
               <td>{{ q.stem }}</td>
               <td>{{ q.typeA }}</td>
               <td>{{ q.typeB }}</td>
               <td>{{ q.enabled ? '启用' : '停用' }}{{ q.answered ? ' · 已作答' : '' }}</td>
               <td>
-                <button class="btn btn-ghost btn-sm" type="button" @click="toggleQuestion(q.id, !q.enabled)">
-                  {{ q.enabled ? '停用' : '启用' }}
-                </button>
+                <div class="row">
+                  <button v-if="!q.answered" class="btn btn-ghost btn-sm" type="button" :disabled="savingQuestion" @click="editQuestion(q)">编辑</button>
+                  <button class="btn btn-ghost btn-sm" type="button" :disabled="savingQuestion" @click="toggleQuestion(q.id, !q.enabled)">
+                    {{ q.enabled ? '停用' : '启用' }}
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div class="card">
-        <div class="card-head"><div class="card-title">新增题目</div></div>
+      <form class="card" @submit.prevent="saveQuestion">
+        <div class="card-head"><div class="card-title">{{ editingQuestionId === null ? '新增题目' : `编辑题目 #${editingQuestionId}` }}</div></div>
         <div class="form-grid">
-          <div class="field span-2"><label>题干</label><input v-model="qForm.stem" type="text" /></div>
-          <div class="field"><label>选项 A</label><input v-model="qForm.optionA" type="text" /></div>
+          <div class="field span-2"><label for="question-stem">题干</label><input id="question-stem" ref="questionStemInput" v-model="qForm.stem" maxlength="200" required type="text" /></div>
+          <div class="field"><label for="question-option-a">选项 A</label><input id="question-option-a" v-model="qForm.optionA" maxlength="100" required type="text" /></div>
           <div class="field">
-            <label>类型 A</label>
-            <select v-model="qForm.typeA"><option v-for="h in CAREER_DATA.HOLLAND" :key="h.code" :value="h.code">{{ h.code }} {{ h.name }}</option></select>
+            <label for="question-type-a">类型 A</label>
+            <select id="question-type-a" v-model="qForm.typeA"><option v-for="h in CAREER_DATA.HOLLAND" :key="h.code" :value="h.code">{{ h.code }} {{ h.name }}</option></select>
           </div>
-          <div class="field"><label>选项 B</label><input v-model="qForm.optionB" type="text" /></div>
+          <div class="field"><label for="question-option-b">选项 B</label><input id="question-option-b" v-model="qForm.optionB" maxlength="100" required type="text" /></div>
           <div class="field">
-            <label>类型 B</label>
-            <select v-model="qForm.typeB"><option v-for="h in CAREER_DATA.HOLLAND" :key="h.code" :value="h.code">{{ h.code }} {{ h.name }}</option></select>
+            <label for="question-type-b">类型 B</label>
+            <select id="question-type-b" v-model="qForm.typeB"><option v-for="h in CAREER_DATA.HOLLAND" :key="h.code" :value="h.code">{{ h.code }} {{ h.name }}</option></select>
           </div>
         </div>
-        <button class="btn btn-primary" style="margin-top: 14px" type="button" @click="addQuestion">新增</button>
-      </div>
+        <div class="row" style="margin-top: 14px">
+          <button class="btn btn-primary" type="submit" :disabled="savingQuestion">{{ editingQuestionId === null ? '新增' : '保存修改' }}</button>
+          <button v-if="editingQuestionId !== null" class="btn btn-ghost" type="button" :disabled="savingQuestion" @click="clearQuestionForm">取消</button>
+        </div>
+      </form>
     </template>
 
     <template v-else>

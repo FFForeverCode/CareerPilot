@@ -71,11 +71,13 @@ class RulesTest {
     @Test
     void planTextRequiresTitlesAndKnownBookNames() {
         String bad = "【当前情况】只有一段";
-        assertTrue(Rules.planTitleError(bad).contains("【可选方向】"));
+        assertTrue(Rules.planContentError(bad).contains("【可选方向】"));
+        String headingsOnly = "【当前情况】\n【可选方向】\n【在校安排】\n【待确认问题】";
+        assertTrue(Rules.planContentError(headingsOnly).contains("正文为空"));
         String unknown = "【当前情况】甲【可选方向】《不存在的岗位》【在校安排】乙【待确认问题】丙";
         assertTrue(Rules.bookNameError(unknown, Set.of("软件开发")).contains("不存在的岗位"));
         String ok = "【当前情况】甲【可选方向】《软件开发》【在校安排】乙【待确认问题】丙";
-        assertNull(Rules.planTitleError(ok));
+        assertNull(Rules.planContentError(ok));
         assertNull(Rules.bookNameError(ok, Set.of("软件开发")));
     }
 

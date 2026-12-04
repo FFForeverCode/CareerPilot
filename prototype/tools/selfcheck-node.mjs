@@ -3,9 +3,10 @@
    不依赖浏览器：用最小 window / localStorage 垫片加载 data.js、store.js、mock-api.js 和 selftests.js。 */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', 'assets', 'js');
 
 const storage = new Map();
