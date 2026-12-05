@@ -88,6 +88,7 @@ public class AssessmentService {
                 case "C" -> c++;
                 default -> throw new ApiException("题目类型不正确，暂时不能计分。");
             }
+            question.everAnswered = 1;
             AssessmentAnswer row = new AssessmentAnswer();
             row.questionId = question.id;
             row.chosenOption = pick;
@@ -178,7 +179,7 @@ public class AssessmentService {
     public Map<String, Object> updateQuestion(Long adminId, Long id, QuestionBody body) {
         AssessmentQuestion question = questions.findById(id).orElseThrow(() -> new ApiException("题目不存在。"));
         checkQuestion(body);
-        if (answers.existsByQuestionId(id)) {
+        if (question.everAnswered == 1) {
             throw new ApiException("这道题已有人作答，不能修改题干或选项。");
         }
         fill(question, body);
@@ -242,7 +243,7 @@ public class AssessmentService {
         row.put("typeA", question.typeA);
         row.put("typeB", question.typeB);
         row.put("enabled", question.enabled);
-        row.put("answered", answers.existsByQuestionId(question.id));
+        row.put("answered", question.everAnswered == 1);
         return row;
     }
 

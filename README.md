@@ -281,7 +281,23 @@ Invoke-RestMethod -Method Put -Uri "http://localhost:8080/api/plans/$($plan.data
 
 停掉后端进程，在 `backend` 目录删除 `career.db`、`career.db-wal`、`career.db-shm`，再执行 `mvn spring-boot:run`。启动后应重新出现 14 张表、24 道题、8 个方向、教学演示公告和上表三个后端账号。模拟回复会恢复为关闭，演示对话前需要再打开一次。含真实对话的数据库文件不要提交。
 
-### 5. 改用真实模型
+### 5. 打包和运行答辩版
+
+在仓库根目录执行。构建机使用 Node.js、Maven 和 JDK 17。答辩机运行成品只需 Java 17，无需启动 Vite。
+
+```powershell
+.\package-demo.ps1
+```
+
+将 `backend/target/careerpilot-backend-0.1.0.jar` 复制到答辩目录，在该目录用 Java 17 启动：
+
+```powershell
+& "$env:JAVA_HOME\bin\java.exe" -jar .\careerpilot-backend-0.1.0.jar
+```
+
+打开 http://127.0.0.1:8080 。Vue 页面与 `/api` 共用该端口，`career.db` 生成在启动命令所在的目录。用上表 Spring Boot 账号登录。若当天使用模拟回复，管理员进入「模型参数」开启模拟回复并保存。需要换机重建时，在独立演示目录停止 JAR、移除该目录的演示库，然后从同一目录重启。
+
+### 6. 改用真实模型
 
 在启动后端的终端设置环境变量后再启动：
 
@@ -299,10 +315,11 @@ mvn spring-boot:run
 | 页面原型 | 已完成（2026-11-11） | `prototype/` |
 | 数据库设计 | 已完成（2026-11-12），本机 SQLite 建库与验收查询验证通过 | `文档/04-数据库设计/` |
 | Vue 3 前端 | 进行中（2026-11-20）：12 路由假数据可点；全量 API 门面；矩阵图 1～13 已嵌入 Vue 截图，走查签字待完成 | `frontend/`、`frontend/screenshots/` |
-| 接口说明 | V0.5（已同步 JWT 空闲续期规则） | `文档/05-接口设计/接口说明.md` |
+| 接口说明 | V0.6（方向编辑、题目作答状态和方案生成契约） | `文档/05-接口设计/接口说明.md` |
 | 概要设计 | V1.1 已编制，覆盖 API-01～16 和配套查询；待评审 | [概要设计说明书](文档/06-概要设计/基于AI智能体的大学生职业生涯规划系统_概要设计说明书.docx) |
-| Spring Boot 工程 | API-01～16 已实现；18 项自动化测试通过，模型报错与超时已用本地服务回归；真实模型对话待验收 | `backend/` |
-| 运行时 `career.db` | 启动时按脚本生成，删掉后重启会重建 | 后端工作目录 `career.db` |
+| Spring Boot 工程 | API-01～16 已实现；20 项自动化测试通过，模型报错与超时已用本地服务回归；真实模型对话待验收 | `backend/` |
+| 答辩单 JAR | Vue 与 API 同进程运行，本机打包通过 | `package-demo.ps1` |
+| 运行时 `career.db` | 启动时按脚本生成，删掉后重启会重建 | 进程工作目录 `career.db` |
 | 前端接真实接口 | 进行中（2026-12-04）：第 6 周学生主流程及 36 条用例本机通过，成绩书已登记，组内确认待完成 | `frontend/src/api` |
 
 启动命令、两套演示账号和逐步点击、接口请求见上文「运行与演示」。

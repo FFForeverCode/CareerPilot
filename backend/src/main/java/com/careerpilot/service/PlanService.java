@@ -77,8 +77,8 @@ public class PlanService {
         return data;
     }
 
-    public Map<String, Object> generate(Long userId, Long sessionId, String supplied) {
-        PreparedPlan prepared = transactions.execute(status -> preparePlan(userId, sessionId, supplied));
+    public Map<String, Object> generate(Long userId, Long sessionId) {
+        PreparedPlan prepared = transactions.execute(status -> preparePlan(userId, sessionId));
         String content = prepared.content();
         if (prepared.prompt() != null) {
             SysConfig config = prepared.config();
@@ -95,14 +95,9 @@ public class PlanService {
     private record PreparedPlan(String content, boolean mock, SysConfig config, String prompt) {
     }
 
-    private PreparedPlan preparePlan(Long userId, Long sessionId, String supplied) {
+    private PreparedPlan preparePlan(Long userId, Long sessionId) {
         SysConfig config = generationConfig(userId, sessionId);
-        String content = supplied == null ? "" : supplied.trim();
-        boolean mock = config.mockOn != null && config.mockOn == 1;
-        if (!content.isEmpty()) {
-            return new PreparedPlan(content, mock, config, null);
-        }
-        if (mock) {
+        if (Integer.valueOf(1).equals(config.mockOn)) {
             return new PreparedPlan(buildMockPlan(userId), true, config, null);
         }
         return new PreparedPlan(null, false, config, planPrompt(userId));

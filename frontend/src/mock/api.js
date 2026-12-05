@@ -753,34 +753,37 @@ import { Store } from './store.js'
     return ok({ directions: db().directions.slice() });
   }
 
-  function addDirection(payload) {
+  function saveDirection(id, payload) {
     var check = requireRole('admin');
     if (check.error) { return check.error; }
+    var existing = id === null ? null : directionById(id);
+    if (id !== null && !existing) { return fail('方向不存在。'); }
     var name = String(payload.name || '').trim();
     var category = payload.category;
     var tags = payload.tags || [];
     var summary = String(payload.summary || '').trim();
     var actions = (payload.actions || []).map(function (a) { return String(a || '').trim(); }).filter(Boolean);
-    if (!name) { return fail('方向名称不能为空。'); }
-    if (db().directions.some(function (d) { return d.name === name; })) {
+    if (!name || name.length > 20) { return fail('方向名称需要 1～20 字。'); }
+    if (db().directions.some(function (d) { return d.name === name && d.id !== id; })) {
       return fail('方向名称不能重复。');
     }
     if (D.DIRECTION_CATEGORIES.indexOf(category) < 0) {
       return fail('方向类别只能是就业、考研、考公、创业。');
     }
     var codes = D.HOLLAND.map(function (h) { return h.code; });
-    if (!tags.length || tags.some(function (t) { return codes.indexOf(t) < 0; })) {
+    if (!tags.length || tags.length > 2 || (tags.length === 2 && tags[0] === tags[1]) ||
+        tags.some(function (t) { return codes.indexOf(t) < 0; })) {
       return fail('类型标签只能是 R、I、A、S、E、C 中的字母。');
     }
-    if (summary.length > 200) { return fail('简介最多 200 字。'); }
+    if (!summary || summary.length > 200) { return fail('简介需要 1～200 字。'); }
+    if (/薪资|工资|月薪/.test(summary)) { return fail('简介里不要写薪资。'); }
     if (actions.length !== 2) { return fail('请填写两条在校可做的事。'); }
-    db().directions.push({
-      id: S.nextId('direction'), name: name, category: category,
-      tags: tags.slice(), summary: summary, actions: actions, status: 1
-    });
+    var row = existing || { id: S.nextId('direction'), status: 1 };
+    Object.assign(row, { name: name, category: category, tags: tags.slice(), summary: summary, actions: actions });
+    if (!existing) { db().directions.push(row); }
     S.save();
-    addLog(check.user.id, '改方向', 'direction_item', S.get().nextIds.direction - 1);
-    return ok(null, '方向已新增。');
+    addLog(check.user.id, '改方向', 'direction_item', row.id);
+    return ok(null, existing ? '方向已保存。' : '方向已新增。');
   }
 
   function setDirectionStatus(id, status) {
@@ -970,7 +973,7 @@ import { Store } from './store.js'
     updateQuestion: updateQuestion,
     setQuestionEnabled: setQuestionEnabled,
     adminDirections: adminDirections,
-    addDirection: addDirection,
+    saveDirection: saveDirection,
     setDirectionStatus: setDirectionStatus,
     announcementsForStudent: announcementsForStudent,
     adminAnnouncements: adminAnnouncements,

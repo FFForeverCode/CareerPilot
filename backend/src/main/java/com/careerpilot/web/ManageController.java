@@ -100,6 +100,11 @@ public class ManageController {
         return ApiResponse.ok("方向已新增。", catalogService.createDirection(CurrentUser.require().id(), body));
     }
 
+    @PutMapping("/api/admin/directions/{id}")
+    public ApiResponse<?> updateDirection(@PathVariable Long id, @RequestBody DirectionBody body) {
+        return ApiResponse.ok("方向已保存。", catalogService.updateDirection(CurrentUser.require().id(), id, body));
+    }
+
     @PatchMapping("/api/admin/directions/{id}/status")
     public ApiResponse<?> directionStatus(@PathVariable Long id, @RequestBody StatusBody body) {
         return ApiResponse.ok("方向状态已更新。", catalogService.setDirectionStatus(CurrentUser.require().id(), id, body.status()));

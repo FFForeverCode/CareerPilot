@@ -135,8 +135,10 @@ public class StudentController {
     @PostMapping("/api/plans")
     public ApiResponse<?> generate(@RequestBody(required = false) GenerateRequest request) {
         Long sessionId = request == null ? null : request.sessionId();
-        String content = request == null ? null : request.content();
-        return ApiResponse.ok("方案已生成并保存。", planService.generate(CurrentUser.require().id(), sessionId, content));
+        if (request != null && request.content() != null) {
+            throw new ApiException("方案正文由系统生成，请勿提交正文。");
+        }
+        return ApiResponse.ok("方案已生成并保存。", planService.generate(CurrentUser.require().id(), sessionId));
     }
 
     @GetMapping("/api/plans")

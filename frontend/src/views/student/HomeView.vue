@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import type { Announcement, AssessmentResult, ChatSession, ProfileData } from '@/api/types'
+import type { AssessmentResult, ChatSession, ProfileData } from '@/api/types'
+import AnnouncementCard from '@/components/AnnouncementCard.vue'
 import { useRouter } from 'vue-router'
 import { assessmentApi, chatApi, metaApi, profileApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
@@ -11,23 +12,20 @@ const auth = useAuthStore()
 
 const profile = ref<ProfileData['profile'] | null>(null)
 const latest = ref<AssessmentResult | null>(null)
-const anns = ref<Announcement[]>([])
 const sessions = ref<ChatSession[]>([])
 const loadError = ref('')
 
 async function load() {
   const userId = auth.user!.id
-  const [profileRes, resultRes, annRes, chatRes] = await Promise.all([
+  const [profileRes, resultRes, chatRes] = await Promise.all([
     profileApi.getProfile(userId),
     assessmentApi.getResults(userId),
-    metaApi.announcementsForStudent(),
     chatApi.getChatPage(userId),
   ])
   profile.value = profileRes.data?.profile ?? null
   latest.value = resultRes.data?.latest ?? null
-  anns.value = annRes.data ?? []
   sessions.value = chatRes.data?.sessions ?? []
-  loadError.value = [profileRes, resultRes, annRes, chatRes].find((result) => !result.success)?.message ?? ''
+  loadError.value = [profileRes, resultRes, chatRes].find((result) => !result.success)?.message ?? ''
 }
 
 onMounted(load)
@@ -109,23 +107,7 @@ function typeName(code: string) {
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head">
-          <div class="card-title">公告</div>
-          <div class="card-sub">置顶在前，已下线的不显示</div>
-        </div>
-        <div v-if="anns.length" class="ann-list">
-          <div v-for="a in anns" :key="a.id" class="ann-item">
-            <div class="ann-title">
-              <span v-if="a.pinned" class="badge badge-warn">置顶</span>
-              {{ a.title }}
-            </div>
-            <div class="ann-body">{{ a.content }}</div>
-            <div class="ann-meta">{{ a.createdAt || a.at }}</div>
-          </div>
-        </div>
-        <div v-else class="empty">暂无公告</div>
-      </div>
+      <AnnouncementCard />
     </div>
   </div>
 </template>

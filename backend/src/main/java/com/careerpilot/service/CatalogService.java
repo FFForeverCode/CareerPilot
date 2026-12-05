@@ -72,9 +72,17 @@ public class CatalogService {
     @Transactional
     public Map<String, Object> createDirection(Long adminId, DirectionBody body) {
         DirectionItem item = new DirectionItem();
-        fillDirection(item, body, null);
+        fillDirection(item, body);
         directions.save(item);
         auditService.write(adminId, "改方向", "direction_item", String.valueOf(item.id));
+        return directionView(item);
+    }
+
+    @Transactional
+    public Map<String, Object> updateDirection(Long adminId, Long id, DirectionBody body) {
+        DirectionItem item = directions.findById(id).orElseThrow(() -> new ApiException("方向不存在。"));
+        fillDirection(item, body);
+        auditService.write(adminId, "改方向", "direction_item", String.valueOf(id));
         return directionView(item);
     }
 
@@ -128,7 +136,7 @@ public class CatalogService {
         return announcementView(announcement);
     }
 
-    private void fillDirection(DirectionItem item, DirectionBody body, Long ignoreId) {
+    private void fillDirection(DirectionItem item, DirectionBody body) {
         if (body == null) {
             throw new ApiException("请填写方向内容。");
         }
@@ -137,7 +145,7 @@ public class CatalogService {
             throw new ApiException("方向名称需要 1～20 字。");
         }
         directions.findByName(name).ifPresent(found -> {
-            if (ignoreId == null || !ignoreId.equals(found.id)) {
+            if (!found.id.equals(item.id)) {
                 throw new ApiException("方向名称已存在。");
             }
         });
