@@ -2,7 +2,7 @@
 import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { adminApi } from '@/api'
-import type { AdminQuestion } from '@/api/modules/admin'
+import type { AdminDirection, AdminQuestion } from '@/api/modules/admin'
 import { CAREER_DATA } from '@/mock/seed.js'
 
 const qData = ref<Awaited<ReturnType<typeof adminApi.listQuestions>> | null>(null)
@@ -11,6 +11,9 @@ const tab = ref<'questions' | 'directions'>('questions')
 const editingQuestionId = ref<number | null>(null)
 const questionStemInput = ref<HTMLInputElement | null>(null)
 const savingQuestion = ref(false)
+const editingDirectionId = ref<number | null>(null)
+const directionNameInput = ref<HTMLInputElement | null>(null)
+const savingDirection = ref(false)
 
 const initialQuestion = {
   stem: '',
@@ -21,14 +24,15 @@ const initialQuestion = {
 }
 const qForm = reactive({ ...initialQuestion })
 
-const dForm = reactive({
+const initialDirection = {
   name: '',
   category: '就业',
   tagsText: 'I,C',
   summary: '',
   action1: '',
   action2: '',
-})
+}
+const dForm = reactive({ ...initialDirection })
 
 async function refresh() {
   const [questions, directions] = await Promise.all([adminApi.listQuestions(), adminApi.listDirections()])
@@ -81,22 +85,46 @@ async function toggleQuestion(id: number, enabled: boolean) {
   await refresh()
 }
 
-async function addDirection() {
-  const tags = dForm.tagsText.split(',').map((s) => s.trim()).filter(Boolean)
-  const res = await adminApi.addDirection({
-    name: dForm.name,
-    category: dForm.category,
-    tags,
-    summary: dForm.summary,
-    actions: [dForm.action1, dForm.action2],
+async function editDirection(direction: AdminDirection) {
+  editingDirectionId.value = direction.id
+  Object.assign(dForm, {
+    name: direction.name,
+    category: direction.category,
+    tagsText: direction.tags.join(','),
+    summary: direction.summary,
+    action1: direction.actions[0] ?? '',
+    action2: direction.actions[1] ?? '',
   })
-  if (!res.success) {
-    ElMessage.error(res.message)
-    return
+  await nextTick()
+  directionNameInput.value?.focus()
+}
+
+function clearDirectionForm() {
+  editingDirectionId.value = null
+  Object.assign(dForm, initialDirection)
+}
+
+async function saveDirection() {
+  if (savingDirection.value) return
+  savingDirection.value = true
+  try {
+    const response = await adminApi.saveDirection(editingDirectionId.value, {
+      name: dForm.name,
+      category: dForm.category,
+      tags: dForm.tagsText.split(/[,，]/).map((tag) => tag.trim()),
+      summary: dForm.summary,
+      actions: [dForm.action1, dForm.action2],
+    })
+    if (!response.success) {
+      ElMessage.error(response.message)
+      return
+    }
+    clearDirectionForm()
+    dData.value = await adminApi.listDirections()
+    ElMessage.success(response.message)
+  } finally {
+    savingDirection.value = false
   }
-  ElMessage.success(res.message)
-  Object.assign(dForm, { name: '', category: '就业', tagsText: 'I,C', summary: '', action1: '', action2: '' })
-  await refresh()
 }
 
 async function setStatus(id: number, status: boolean) {
@@ -177,40 +205,48 @@ async function setStatus(id: number, status: boolean) {
     <template v-else>
       <div class="card">
         <div class="card-head"><div class="card-title">方向库</div></div>
-        <table>
+        <div v-if="!dData?.data" class="empty">{{ dData?.message || '正在加载方向库…' }}</div>
+        <div v-else-if="!dData.data.directions.length" class="empty">暂无方向</div>
+        <table v-else>
           <thead><tr><th>名称</th><th>类别</th><th>标签</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
-            <tr v-for="d in (dData?.data as any)?.directions || []" :key="d.id">
+            <tr v-for="d in dData.data.directions" :key="d.id">
               <td>{{ d.name }}</td>
               <td>{{ d.category }}</td>
               <td>{{ d.tags.join(',') }}</td>
               <td>{{ d.status === 1 ? '上架' : '下架' }}</td>
               <td>
-                <button class="btn btn-ghost btn-sm" type="button" @click="setStatus(d.id, d.status !== 1)">
-                  {{ d.status === 1 ? '下架' : '上架' }}
-                </button>
+                <div class="row">
+                  <button class="btn btn-ghost btn-sm" type="button" :disabled="savingDirection" @click="editDirection(d)">编辑</button>
+                  <button class="btn btn-ghost btn-sm" type="button" :disabled="savingDirection" @click="setStatus(d.id, d.status !== 1)">
+                    {{ d.status === 1 ? '下架' : '上架' }}
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div class="card">
-        <div class="card-head"><div class="card-title">新增方向</div></div>
+      <form class="card" @submit.prevent="saveDirection">
+        <div class="card-head"><div class="card-title">{{ editingDirectionId === null ? '新增方向' : '编辑方向' }}</div></div>
         <div class="form-grid">
-          <div class="field"><label>名称</label><input v-model="dForm.name" type="text" /></div>
+          <div class="field"><label for="direction-name">名称</label><input id="direction-name" ref="directionNameInput" v-model="dForm.name" maxlength="20" required type="text" /></div>
           <div class="field">
-            <label>类别</label>
-            <select v-model="dForm.category">
+            <label for="direction-category">类别</label>
+            <select id="direction-category" v-model="dForm.category">
               <option v-for="c in CAREER_DATA.DIRECTION_CATEGORIES" :key="c" :value="c">{{ c }}</option>
             </select>
           </div>
-          <div class="field"><label>标签（如 I,C）</label><input v-model="dForm.tagsText" type="text" /></div>
-          <div class="field span-2"><label>简介（≤200）</label><textarea v-model="dForm.summary" rows="3" /></div>
-          <div class="field"><label>在校可做的事 1</label><input v-model="dForm.action1" type="text" /></div>
-          <div class="field"><label>在校可做的事 2</label><input v-model="dForm.action2" type="text" /></div>
+          <div class="field"><label for="direction-tags">标签（如 I,C）</label><input id="direction-tags" v-model="dForm.tagsText" required type="text" /></div>
+          <div class="field span-2"><label for="direction-summary">简介（最多 200 字）</label><textarea id="direction-summary" v-model="dForm.summary" maxlength="200" required rows="3" /></div>
+          <div class="field"><label for="direction-action-1">在校可做的事 1</label><input id="direction-action-1" v-model="dForm.action1" required type="text" /></div>
+          <div class="field"><label for="direction-action-2">在校可做的事 2</label><input id="direction-action-2" v-model="dForm.action2" required type="text" /></div>
         </div>
-        <button class="btn btn-primary" style="margin-top: 14px" type="button" @click="addDirection">新增</button>
-      </div>
+        <div class="row" style="margin-top: 14px">
+          <button class="btn btn-primary" type="submit" :disabled="savingDirection">{{ editingDirectionId === null ? '新增' : '保存修改' }}</button>
+          <button v-if="editingDirectionId !== null" class="btn btn-ghost" type="button" :disabled="savingDirection" @click="clearDirectionForm">取消</button>
+        </div>
+      </form>
     </template>
   </div>
 </template>

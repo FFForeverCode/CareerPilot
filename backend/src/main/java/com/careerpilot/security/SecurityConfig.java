@@ -73,7 +73,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/plans/**").hasAuthority("student")
                         .requestMatchers("/api/plans/**").hasAnyAuthority("student", "teacher")
                         .requestMatchers(HttpMethod.GET, "/api/announcements").hasAnyAuthority("student", "teacher")
-                        .requestMatchers("/api/auth/**").authenticated()
+                        .requestMatchers("/api/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/**").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

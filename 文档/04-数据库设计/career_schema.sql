@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS assessment_question (
   type_b      TEXT    NOT NULL CHECK (type_b IN ('R', 'I', 'A', 'S', 'E', 'C')),
   sort_no     INTEGER NOT NULL DEFAULT 0,
   enabled     INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  ever_answered INTEGER NOT NULL DEFAULT 0 CHECK (ever_answered IN (0, 1)),
   created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
   updated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
   CHECK (type_a <> type_b)

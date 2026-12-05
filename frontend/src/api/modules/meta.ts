@@ -6,7 +6,7 @@ export function typeName(code: string): string {
   return API.typeName(code)
 }
 
-export async function announcementsForStudent(): Promise<ApiResult<Announcement[]>> {
+export async function listAnnouncements(): Promise<ApiResult<Announcement[]>> {
   if (useMock) return { success: true, message: '', data: API.announcementsForStudent() }
   return request('GET', '/announcements')
 }

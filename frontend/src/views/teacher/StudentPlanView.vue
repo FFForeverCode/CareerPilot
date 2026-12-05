@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { metaApi, planApi, teacherApi } from '@/api'
 import type { TeacherStudent } from '@/api/modules/teacher'
+import AnnouncementCard from '@/components/AnnouncementCard.vue'
 import { CAREER_DATA } from '@/mock/seed.js'
 
 const router = useRouter()
@@ -84,6 +85,8 @@ async function saveComment(planId: number, hasOld: boolean) {
         <p class="page-desc">按姓名或学号查询学生，查看方案摘要并填写评语。</p>
       </div>
     </div>
+
+    <AnnouncementCard class="teacher-announcements" />
 
     <div class="grid grid-2">
       <div class="card">
@@ -172,6 +175,8 @@ async function saveComment(planId: number, hasOld: boolean) {
 </template>
 
 <style scoped>
+.teacher-announcements { margin-bottom: 16px; }
+
 .assessment-scores {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));

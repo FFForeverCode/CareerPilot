@@ -40,6 +40,9 @@ public class AssessmentQuestion {
     @Column(nullable = false)
     public Integer enabled = 1;
 
+    @Column(name = "ever_answered", nullable = false)
+    public int everAnswered;
+
     @Column(name = "created_at", nullable = false)
     public String createdAt;
 

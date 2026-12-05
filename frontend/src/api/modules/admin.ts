@@ -27,6 +27,19 @@ export interface AdminQuestion extends QuestionDraft {
   answered: boolean
 }
 
+interface DirectionDraft {
+  name: string
+  category: string
+  tags: string[]
+  summary: string
+  actions: string[]
+}
+
+export interface AdminDirection extends DirectionDraft {
+  id: number
+  status: number
+}
+
 interface LogRow {
   id: number
   action: string
@@ -58,16 +71,19 @@ export async function setQuestionEnabled(id: number, enabled: boolean): Promise<
   return request('PATCH', `/admin/questions/${id}/enabled`, { enabled: Number(enabled) })
 }
 
-export async function listDirections(): Promise<ApiResult<{ directions: unknown[] }>> {
+export async function listDirections(): Promise<ApiResult<{ directions: AdminDirection[] }>> {
   if (useMock) return fromMock(API.adminDirections())
-  const result = await request<unknown[]>('GET', '/admin/directions')
+  const result = await request<AdminDirection[]>('GET', '/admin/directions')
   return { ...result, data: result.data && { directions: result.data } }
 }
 
-export async function addDirection(payload: { name: string; category: string; tags: string[]; summary: string; actions: string[] }): Promise<ApiResult> {
-  if (useMock) return fromMock(API.addDirection(payload))
+export async function saveDirection(id: number | null, payload: DirectionDraft): Promise<ApiResult> {
+  if (useMock) return fromMock(API.saveDirection(id, payload))
   const { tags, ...fields } = payload
-  return request('POST', '/admin/directions', { ...fields, hollandTags: tags.join(',') })
+  const body = { ...fields, hollandTags: tags.join(',') }
+  return id === null
+    ? request('POST', '/admin/directions', body)
+    : request('PUT', `/admin/directions/${id}`, body)
 }
 
 export async function setDirectionStatus(id: number, status: boolean): Promise<ApiResult> {

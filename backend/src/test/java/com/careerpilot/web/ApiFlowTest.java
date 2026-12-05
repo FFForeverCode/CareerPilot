@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -153,25 +154,32 @@ class ApiFlowTest {
                 .andExpect(jsonPath("$.data.needAssessment").value(false))
                 .andExpect(jsonPath("$.data.list[0].reason").value("与你本次测评靠前的类型以及档案里的去向偏好更接近"));
 
-        String bad = "【当前情况】只有这一段";
+        String good = "【当前情况】李华【可选方向】《计算机升学》【在校安排】核对考试科目【待确认问题】每周几小时";
         mvc.perform(post("/api/plans").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("content", bad))))
-                .andExpect(jsonPath("$.success").value(false));
-        String headingsOnly = "【当前情况】\n【可选方向】\n【在校安排】\n【待确认问题】";
-        mvc.perform(post("/api/plans").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("content", headingsOnly))))
+                        .content(json.writeValueAsString(Map.of("content", good))))
                 .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("方案正文由系统生成，请勿提交正文。"));
+        verifyNoInteractions(modelClient);
+
+        String incomplete = "【当前情况】只有这一段";
+        String headingsOnly = "【当前情况】\n【可选方向】\n【在校安排】\n【待确认问题】";
+        doReturn(incomplete, headingsOnly, good.replace("计算机升学", "库外方向"), good)
+                .when(modelClient).complete(anyString(), anyString(), anyInt(), anyString());
+        MockHttpServletRequestBuilder generation = post("/api/plans").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{}");
+        mvc.perform(generation)
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(generation)
                 .andExpect(jsonPath("$.message").value("方案正文为空，没有保存。"));
+        mvc.perform(generation)
+                .andExpect(jsonPath("$.message").value("方案里的方向名称不在方向库：库外方向，没有保存。"));
         mvc.perform(get("/api/plans").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.count").value(0));
 
-        String good = "【当前情况】李华【可选方向】《计算机升学》【在校安排】核对考试科目【待确认问题】每周几小时";
-        JsonNode saved = read(mvc.perform(post("/api/plans").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("content", good))))
+        JsonNode saved = read(mvc.perform(generation)
                 .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.source").value("model"))
                 .andReturn());
         long planId = saved.path("data").path("id").asLong();
 
@@ -356,6 +364,16 @@ class ApiFlowTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(json.writeValueAsString(Map.of("answers", answers))))
                     .andExpect(jsonPath("$.success").value(true));
+            mvc.perform(patch(questionUrl + "/enabled").header("Authorization", admin)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":0}"))
+                    .andExpect(jsonPath("$.data.enabled").value(0));
+            answers.remove(Long.toString(id));
+            for (int i = 0; i < 3; i++) {
+                mvc.perform(post("/api/assessment/submit").header("Authorization", student)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of("answers", answers))))
+                        .andExpect(jsonPath("$.success").value(true));
+            }
             mvc.perform(put(questionUrl).header("Authorization", admin)
                             .contentType(MediaType.APPLICATION_JSON).content(draft))
                     .andExpect(jsonPath("$.success").value(false))
@@ -368,9 +386,41 @@ class ApiFlowTest {
     }
 
     @Test
+    void directionEditsKeepStatusAndExistingFavorites() throws Exception {
+        String admin = "Bearer " + login("20230000001", "Admin123456");
+        String student = "Bearer " + login(registerStudent(), "Stu123456");
+        String draft = """
+                {"name":"方向编辑测试","category":"就业","hollandTags":"I,C",
+                 "summary":"原简介","actions":["完成实践","核对计划"]}
+                """;
+        long id = read(mvc.perform(post("/api/admin/directions").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(draft))
+                .andExpect(jsonPath("$.success").value(true)).andReturn()).path("data").path("id").asLong();
+        String directionUrl = "/api/admin/directions/" + id;
+        mvc.perform(post("/api/directions/" + id + "/favorite").header("Authorization", student))
+                .andExpect(jsonPath("$.data.favorite").value(true));
+        mvc.perform(put(directionUrl).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(draft.replace("方向编辑测试", "计算机升学")))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(patch(directionUrl + "/status").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":0}"))
+                .andExpect(jsonPath("$.data.status").value(0));
+        String edited = draft.replace("原简介", "新简介");
+        mvc.perform(put(directionUrl).header("Authorization", student).contentType(MediaType.APPLICATION_JSON).content(edited))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(directionUrl).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON).content(edited))
+                .andExpect(jsonPath("$.data.summary").value("新简介"))
+                .andExpect(jsonPath("$.data.status").value(0));
+        mvc.perform(get("/api/directions").header("Authorization", student))
+                .andExpect(jsonPath("$.data.favorites[0].offline").value(true))
+                .andExpect(jsonPath("$.data.favorites[0].summary").value("新简介"));
+    }
+
+    @Test
     void announcementStatusUpdatesKeepTheOriginalTitleAndContent() throws Exception {
         String admin = "Bearer " + login("20230000001", "Admin123456");
         String student = "Bearer " + login(registerStudent(), "Stu123456");
+        String teacher = "Bearer " + login("20230009001", "Teacher123456");
         String title = "演示公告";
         String content = "公告正文";
         long id = read(mvc.perform(post("/api/admin/announcements").header("Authorization", admin)
@@ -383,15 +433,19 @@ class ApiFlowTest {
                 .andExpect(jsonPath("$.data.pinned").value(1))
                 .andExpect(jsonPath("$.data.title").value(title))
                 .andExpect(jsonPath("$.data.content").value(content));
-        mvc.perform(get("/api/announcements").header("Authorization", student))
-                .andExpect(jsonPath("$.data[0].id").value(id));
+        for (String viewer : List.of(student, teacher)) {
+            mvc.perform(get("/api/announcements").header("Authorization", viewer))
+                    .andExpect(jsonPath("$.data[0].id").value(id));
+        }
         mvc.perform(patch(url).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"offline\":1}"))
                 .andExpect(jsonPath("$.data.offline").value(1))
                 .andExpect(jsonPath("$.data.pinned").value(1))
                 .andExpect(jsonPath("$.data.content").value(content));
-        mvc.perform(get("/api/announcements").header("Authorization", student))
-                .andExpect(jsonPath("$.data[?(@.title == '演示公告')]").isEmpty());
+        for (String viewer : List.of(student, teacher)) {
+            mvc.perform(get("/api/announcements").header("Authorization", viewer))
+                    .andExpect(jsonPath("$.data[?(@.title == '演示公告')]").isEmpty());
+        }
     }
 
     private long findUserId(String studentNo) throws Exception {
