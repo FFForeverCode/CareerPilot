@@ -3,3 +3,4 @@ career.db
 career.db-wal
 career.db-shm
 *.db
+/config/application.properties

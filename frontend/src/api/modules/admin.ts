@@ -51,6 +51,12 @@ interface LogRow {
   createdAt: string
 }
 
+export type AdminLog = Pick<LogRow, 'id' | 'action' | 'targetType' | 'targetId'> & {
+  at: string
+  ip: string
+  operator: string
+}
+
 export async function listQuestions(): Promise<ApiResult<{ enabledCount: number; questions: AdminQuestion[] }>> {
   if (useMock) return fromMock(API.adminQuestions())
   return request('GET', '/admin/questions')
@@ -132,7 +138,7 @@ export async function getStats(): Promise<ApiResult> {
   return { ...result, data: result.data && { ...result.data, completeCount: result.data.profileCompleteCount } }
 }
 
-export async function listLogs(filter: { userId?: string | number | null; action?: string }): Promise<ApiResult> {
+export async function listLogs(filter: { userId?: string | number | null; action?: string }): Promise<ApiResult<{ students: StudentOption[]; logs: AdminLog[] }>> {
   if (useMock) return fromMock(API.listLogs(filter))
   const [logs, students] = await Promise.all([
     request<LogRow[]>('GET', '/admin/logs', undefined, filter),

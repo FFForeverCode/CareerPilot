@@ -116,9 +116,9 @@ async function send() {
 }
 
 async function generate() {
-  if (busy.value || !canGenerate.value || !sessionId.value) return
+  if (busy.value || !canGenerate.value) return
   busy.value = true
-  const result = await chatApi.generatePlan(userId, sessionId.value)
+  const result = await chatApi.generatePlan(userId, sessionId.value ?? undefined)
   if (result.success && result.data) {
     ElMessage.success(result.message)
     await router.push(`/plans/${result.data.id}`)
@@ -189,7 +189,7 @@ async function generate() {
             <textarea v-model="content" maxlength="501" placeholder="输入 1～500 字" :disabled="busy || !sessionId" />
             <div class="composer-side">
               <button class="btn btn-primary" type="button" :disabled="busy || !sessionId" @click="send">发送</button>
-              <button class="btn btn-accent" type="button" :disabled="busy || !canGenerate || !sessionId" @click="generate">生成方案</button>
+              <button class="btn btn-accent" type="button" :disabled="busy || !canGenerate" @click="generate">生成方案</button>
             </div>
           </div>
           <div class="composer-foot">

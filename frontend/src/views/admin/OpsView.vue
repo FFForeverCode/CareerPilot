@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi } from '@/api'
+import type { AdminLog } from '@/api/modules/admin'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,6 +18,7 @@ const cfgData = ref<Awaited<ReturnType<typeof adminApi.getConfig>> | null>(null)
 const statsData = ref<Awaited<ReturnType<typeof adminApi.getStats>> | null>(null)
 const logFilter = reactive({ userId: '', action: '' })
 const logData = ref<Awaited<ReturnType<typeof adminApi.listLogs>> | null>(null)
+const selectedLog = ref<AdminLog | null>(null)
 const saving = ref(false)
 
 const annForm = reactive({ title: '', content: '', pinned: false })
@@ -200,7 +202,7 @@ async function resetPwd(id: number) {
         <div class="row" style="margin-bottom: 12px">
           <select v-model="logFilter.userId">
             <option value="">全部学生</option>
-            <option v-for="s in (logData?.data as any)?.students || []" :key="s.id" :value="String(s.id)">{{ s.name }}（{{ s.studentNo }}）</option>
+            <option v-for="s in logData?.data?.students || []" :key="s.id" :value="String(s.id)">{{ s.name }}（{{ s.studentNo }}）</option>
           </select>
           <select v-model="logFilter.action">
             <option value="">全部动作</option>
@@ -216,14 +218,15 @@ async function resetPwd(id: number) {
           <button class="btn btn-primary btn-sm" type="button" @click="filterLogs">筛选</button>
         </div>
         <table>
-          <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>对象</th><th>IP</th></tr></thead>
+          <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>对象</th><th>IP</th><th>详情</th></tr></thead>
           <tbody>
-            <tr v-for="l in (logData?.data as any)?.logs || []" :key="l.id">
+            <tr v-for="l in logData?.data?.logs || []" :key="l.id">
               <td>{{ l.at }}</td>
               <td>{{ l.operator }}</td>
               <td>{{ l.action }}</td>
               <td>{{ l.targetType }} #{{ l.targetId }}</td>
               <td>{{ l.ip }}</td>
+              <td><button class="btn btn-ghost btn-sm" type="button" @click="selectedLog = l">详情</button></td>
             </tr>
           </tbody>
         </table>
@@ -234,7 +237,7 @@ async function resetPwd(id: number) {
         <div class="card-head"><div class="card-title">重置学生密码并解锁</div></div>
         <div class="row" style="flex-wrap: wrap">
           <button
-            v-for="s in (logData?.data as any)?.students || []"
+            v-for="s in logData?.data?.students || []"
             :key="'r' + s.id"
             class="btn btn-ghost btn-sm"
             type="button"
@@ -244,6 +247,15 @@ async function resetPwd(id: number) {
           </button>
         </div>
       </div>
+      <el-dialog :model-value="selectedLog !== null" title="日志详情" width="min(480px, 90vw)" @close="selectedLog = null">
+        <dl v-if="selectedLog" class="kv">
+          <dt>时间</dt><dd>{{ selectedLog.at }}</dd>
+          <dt>操作者</dt><dd>{{ selectedLog.operator }}</dd>
+          <dt>动作</dt><dd>{{ selectedLog.action }}</dd>
+          <dt>对象</dt><dd>{{ selectedLog.targetType }} #{{ selectedLog.targetId }}</dd>
+          <dt>IP</dt><dd>{{ selectedLog.ip }}</dd>
+        </dl>
+      </el-dialog>
     </template>
   </div>
 </template>

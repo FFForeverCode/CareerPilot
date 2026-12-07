@@ -2,7 +2,7 @@
 
 基于 AI 智能体的大学生职业生涯规划系统。项目编号 SE2313-01，班级软 2313，周期 2026-11-03 至 2026-12-28。
 
-当前仓库有实训文档、页面原型（`prototype/`）、数据库设计（`文档/04-数据库设计/`）、Vue 3 前端（`frontend/`，默认调用 Spring Boot，支持独立假数据走查）、接口说明（`文档/05-接口设计/`）和 Spring Boot 后端（`backend/`）。运行时 `career.db` 在后端工作目录生成，不提交。模型密钥只放环境变量 `CAREERPILOT_API_KEY`，不提交。
+当前仓库有实训文档、页面原型（`prototype/`）、数据库设计（`文档/04-数据库设计/`）、Vue 3 前端（`frontend/`，默认调用 Spring Boot，支持独立假数据走查）、接口说明（`文档/05-接口设计/`）和 Spring Boot 后端（`backend/`）。运行时 `career.db` 在后端工作目录生成，不提交。后端从环境变量 `CAREERPILOT_API_KEY` 或 Git 忽略的本机配置文件读取模型密钥。
 
 ## 项目选题
 
@@ -25,7 +25,7 @@
 | 后端  | JDK 17 + Spring Boot 3                                                                               | 登录用 JWT。选 JDK 17 是因为 Langchain4j 需要 |
 | 数据库 | SQLite，文件名 `career.db`                                                                               | 不单独安装数据库。删掉文件后重启应能重建表和种子数据          |
 | AI  | Langchain4j                                                                                          | 只做对话调用。不做向量库，不做知识库检索                |
-| 仓库  | [https://github.com/FFForeverCode/CareerPilot.git](https://github.com/FFForeverCode/CareerPilot.git) | 模型密钥放环境变量，不提交到仓库                    |
+| 仓库  | [https://github.com/FFForeverCode/CareerPilot.git](https://github.com/FFForeverCode/CareerPilot.git) | 模型密钥保存在仓库跟踪范围之外 |
 
 开发时 Vue 开发服务器代理到 Spring Boot。答辩时先构建前端，再由 Spring Boot 托管页面和 `career.db`。
 
@@ -299,14 +299,19 @@ Invoke-RestMethod -Method Put -Uri "http://localhost:8080/api/plans/$($plan.data
 
 ### 6. 改用真实模型
 
-在启动后端的终端设置环境变量后再启动：
+如果已在 `backend/config/application.properties` 配置 `CAREERPILOT_API_KEY`，从 `backend` 目录启动后端即可自动读取。该本机配置文件由 Git 忽略，答辩 JAR 也不会打包它。同名环境变量优先于本机配置。
+
+换机或临时运行时，可在仓库根目录打开 PowerShell，通过隐藏输入设置当前终端的密钥，再启动后端。
 
 ```powershell
-$env:CAREERPILOT_API_KEY = "你的密钥"
+cd backend
+$env:CAREERPILOT_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'DeepSeek API Key' -AsSecureString)).Password
 mvn spring-boot:run
 ```
 
-管理员把模拟回复关掉并保存后，学生再发一条对话。密钥不要写入仓库、网页或参数接口。没有密钥且模拟回复关闭时，这一条对话不会入库；注册、档案和测评仍可使用。可选环境变量 `CAREERPILOT_JWT_SECRET` 用于签发登录令牌，不设置时使用开发默认值。
+用管理员登录，进入「模型参数」，将接口地址设为 `https://api.deepseek.com`，模型名设为 `deepseek-flash`，超时设为 `60` 秒。开启助手、关闭模拟回复并保存。切到学生账号，在规划对话里发一条消息。满足方案生成条件后，再生成一份方案并确认来源为 `model`。接口地址和模型名可参考 [DeepSeek API 文档](https://api-docs.deepseek.com/)。
+
+密钥只由后端进程读取。没有密钥且模拟回复关闭时，这一条对话不会入库，注册、档案和测评仍可使用。可选环境变量 `CAREERPILOT_JWT_SECRET` 用于签发登录令牌，留空时使用开发默认值。
 
 ## 当前进度
 
@@ -317,7 +322,7 @@ mvn spring-boot:run
 | Vue 3 前端 | 进行中（2026-11-20）：12 路由假数据可点；全量 API 门面；矩阵图 1～13 已嵌入 Vue 截图，走查签字待完成 | `frontend/`、`frontend/screenshots/` |
 | 接口说明 | V0.6（方向编辑、题目作答状态和方案生成契约） | `文档/05-接口设计/接口说明.md` |
 | 概要设计 | V1.1 已编制，覆盖 API-01～16 和配套查询；待评审 | [概要设计说明书](文档/06-概要设计/基于AI智能体的大学生职业生涯规划系统_概要设计说明书.docx) |
-| Spring Boot 工程 | API-01～16 已实现；20 项自动化测试通过，模型报错与超时已用本地服务回归；真实模型对话待验收 | `backend/` |
+| Spring Boot 工程 | API-01～16 已实现，20 项自动化测试通过。模型报错和超时已用本地服务回归，DeepSeek 真实对话与方案生成已在单 JAR 上通过接口验证 | `backend/` |
 | 答辩单 JAR | Vue 与 API 同进程运行，本机打包通过 | `package-demo.ps1` |
 | 运行时 `career.db` | 启动时按脚本生成，删掉后重启会重建 | 进程工作目录 `career.db` |
 | 前端接真实接口 | 进行中（2026-12-04）：第 6 周学生主流程及 36 条用例本机通过，成绩书已登记，组内确认待完成 | `frontend/src/api` |

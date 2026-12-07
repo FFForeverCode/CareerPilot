@@ -40,7 +40,7 @@ export async function planPreconditions(userId: number): Promise<ApiResult<{ mis
   return request('GET', '/plans/readiness')
 }
 
-export async function generatePlan(userId: number, sessionId: number): Promise<ApiResult<{ id: number }>> {
+export async function generatePlan(userId: number, sessionId?: number): Promise<ApiResult<{ id: number }>> {
   if (useMock) return fromMock(API.generatePlan(userId, sessionId))
   return request('POST', '/plans', { sessionId })
 }

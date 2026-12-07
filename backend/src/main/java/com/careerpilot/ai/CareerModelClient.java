@@ -5,22 +5,27 @@ import com.careerpilot.domain.Rules;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
 /**
  * 全项目只有这一处发起大模型调用。提示词由调用方组装，模型不能自由调工具。
- * 密钥只读环境变量 CAREERPILOT_API_KEY，不进库、不进接口。
+ * 密钥由 Spring 配置读取，不进库、不进接口。
  */
 @Component
 public class CareerModelClient {
 
     private static final Logger log = LoggerFactory.getLogger(CareerModelClient.class);
+    private final String apiKey;
+
+    public CareerModelClient(@Value("${CAREERPILOT_API_KEY:}") String apiKey) {
+        this.apiKey = apiKey;
+    }
 
     public String complete(String apiUrl, String modelName, int timeoutSeconds, String prompt) {
-        String apiKey = System.getenv("CAREERPILOT_API_KEY");
-        if (apiKey == null || apiKey.isBlank()) {
+        if (apiKey.isBlank()) {
             throw new ApiException("模型密钥未配置，本次没有生成回复。");
         }
         try {
