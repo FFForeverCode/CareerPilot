@@ -127,9 +127,9 @@ public class PlanService {
         if (contentError != null) {
             throw new ApiException(contentError);
         }
-        String bookError = Rules.bookNameError(content, libraryNames());
-        if (bookError != null) {
-            throw new ApiException(bookError);
+        String directionError = Rules.planDirectionError(content, libraryNames());
+        if (directionError != null) {
+            throw new ApiException(directionError);
         }
         CareerPlan plan = new CareerPlan();
         plan.userId = userId;
@@ -275,7 +275,9 @@ public class PlanService {
     private String planPrompt(Long userId) {
         StringBuilder prompt = new StringBuilder();
         prompt.append("请写一份职业生涯规划方案，必须原样包含这四个标题：【当前情况】【可选方向】【在校安排】【待确认问题】。");
-        prompt.append("方向名称只能使用书名号，并且必须来自给出的推荐方向。不要写薪资，不要承诺录取。\n");
+        prompt.append("请输出纯文本，四个标题分别单独一行，不添加 Markdown 标记。");
+        prompt.append("【可选方向】只列出至少一个给出的推荐方向，每行一个，统一写成《方向名》。");
+        prompt.append("请把方向说明放在其他小节。不要写薪资，不要承诺录取。\n");
         SysUser user = users.findById(userId).orElseThrow();
         StudentProfile profile = profileRepository.findByUserId(userId).orElse(null);
         AssessmentResult latest = results.findFirstByUserIdOrderByCreatedAtDescIdDesc(userId).orElse(null);

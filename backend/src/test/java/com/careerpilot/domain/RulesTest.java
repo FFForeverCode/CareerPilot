@@ -11,6 +11,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -74,11 +75,24 @@ class RulesTest {
         assertTrue(Rules.planContentError(bad).contains("【可选方向】"));
         String headingsOnly = "【当前情况】\n【可选方向】\n【在校安排】\n【待确认问题】";
         assertTrue(Rules.planContentError(headingsOnly).contains("正文为空"));
+        String markdownHeadings = "## **" + headingsOnly.replace("\n", "**\n## **") + "**";
+        assertTrue(Rules.planContentError(markdownHeadings).contains("正文为空"));
+        Set<String> libraryNames = Set.of("软件开发", "软件测试");
         String unknown = "【当前情况】甲【可选方向】《不存在的岗位》【在校安排】乙【待确认问题】丙";
-        assertTrue(Rules.bookNameError(unknown, Set.of("软件开发")).contains("不存在的岗位"));
+        assertTrue(Rules.planDirectionError(unknown, libraryNames).contains("不存在的岗位"));
         String ok = "【当前情况】甲【可选方向】《软件开发》【在校安排】乙【待确认问题】丙";
         assertNull(Rules.planContentError(ok));
-        assertNull(Rules.bookNameError(ok, Set.of("软件开发")));
+        assertNull(Rules.planDirectionError(ok, libraryNames));
+        assertNull(Rules.planDirectionError(ok.replace("《软件开发》", "《软件开发》《软件测试》"), libraryNames));
+
+        String markdown = "## 【当前情况】\r\n甲\r\n## **【可选方向】**\r\n- **《软件开发》**\r\n"
+                + "2. 《软件测试》\r\n## 【在校安排】\r\n乙\r\n## 【待确认问题】\r\n丙";
+        assertNull(Rules.planDirectionError(markdown, libraryNames));
+
+        assertNotNull(Rules.planDirectionError(ok.replace("《软件开发》", "软件开发"), libraryNames));
+        assertNotNull(Rules.planDirectionError(ok.replace("《软件开发》", "《软件开发》、未收录方向"), libraryNames));
+        assertNotNull(Rules.planDirectionError(ok.replace("《软件开发》", "《软件开发》《软件测试"), libraryNames));
+        assertNotNull(Rules.planDirectionError(ok.replace("《软件开发》", "").replace("乙", "《软件开发》"), libraryNames));
     }
 
     @Test

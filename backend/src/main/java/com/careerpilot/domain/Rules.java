@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,6 +17,12 @@ public final class Rules {
 
     private static final Pattern BOOK = Pattern.compile("《([^《》]*)》");
     private static final Pattern TAGS = Pattern.compile("^[RIASEC](,[RIASEC])?$");
+    private static final Pattern PLAN_HEADING = Pattern.compile(
+            "(?m)(?:^[\\t ]*#{1,6}[\\t ]+)?((?:\\*\\*|__)?)(?<title>" + String.join("|", Texts.PLAN_TITLES) + ")\\1");
+    private static final Pattern DIRECTION_LIST_MARKER = Pattern.compile(
+            "(?m)^[\\t ]*(?:[-+*•]|\\d+[.)、）])[\\t ]*(?=(?:\\*\\*|__)?《)");
+    private static final Pattern EMPHASIZED_DIRECTION = Pattern.compile("(\\*\\*|__)(《[^《》]*》)\\1");
+    private static final Pattern DIRECTION_SEPARATORS = Pattern.compile("[\\p{javaWhitespace}、，,；;]*");
 
     private Rules() {
     }
@@ -177,10 +184,7 @@ public final class Rules {
         if (!missing.isEmpty()) {
             return "方案缺少标题：" + String.join("、", missing) + "，没有保存。";
         }
-        String body = content;
-        for (String title : Texts.PLAN_TITLES) {
-            body = body.replace(title, "");
-        }
+        String body = PLAN_HEADING.matcher(content).replaceAll("");
         return body.isBlank() ? "方案正文为空，没有保存。" : null;
     }
 
@@ -196,17 +200,40 @@ public final class Rules {
         return names;
     }
 
-    public static String bookNameError(String content, java.util.Set<String> libraryNames) {
+    public static String planDirectionError(String content, Set<String> libraryNames) {
         List<String> unknown = new ArrayList<>();
         for (String name : bookNames(content)) {
             if (name.isBlank() || !libraryNames.contains(name)) {
                 unknown.add(name.isBlank() ? "（空名称）" : name);
             }
         }
-        if (unknown.isEmpty()) {
+        if (!unknown.isEmpty()) {
+            return "方案里的方向名称不在方向库：" + String.join("、", unknown) + "，没有保存。";
+        }
+
+        String section = directionSection(content);
+        String list = DIRECTION_LIST_MARKER.matcher(section).replaceAll("");
+        list = EMPHASIZED_DIRECTION.matcher(list).replaceAll("$2");
+        Matcher names = BOOK.matcher(list);
+        if (names.find() && DIRECTION_SEPARATORS.matcher(names.replaceAll("")).matches()) {
             return null;
         }
-        return "方案里的方向名称不在方向库：" + String.join("、", unknown) + "，没有保存。";
+        return "【可选方向】必须只列方向库里的《方向名》，没有保存。";
+    }
+
+    private static String directionSection(String content) {
+        Matcher headings = PLAN_HEADING.matcher(content);
+        while (headings.find()) {
+            if (Texts.PLAN_DIRECTION_TITLE.equals(headings.group("title"))) {
+                int start = headings.end();
+                if (content.indexOf(Texts.PLAN_DIRECTION_TITLE, start) >= 0) {
+                    return "";
+                }
+                int end = headings.find() ? headings.start() : content.length();
+                return content.substring(start, end);
+            }
+        }
+        return "";
     }
 
     public static <T> List<T> last(List<T> items, int limit) {

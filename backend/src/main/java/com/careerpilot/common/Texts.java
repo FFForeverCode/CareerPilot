@@ -15,7 +15,8 @@ public final class Texts {
     public static final String REFUSAL =
             "抱歉，我不能帮你写简历，也不能给简历打分。我可以陪你梳理职业方向、在校安排和还没想好的问题。";
 
-    public static final String[] PLAN_TITLES = {"【当前情况】", "【可选方向】", "【在校安排】", "【待确认问题】"};
+    public static final String PLAN_DIRECTION_TITLE = "【可选方向】";
+    public static final String[] PLAN_TITLES = {"【当前情况】", PLAN_DIRECTION_TITLE, "【在校安排】", "【待确认问题】"};
     public static final String[] HOLLAND = {"R", "I", "A", "S", "E", "C"};
     public static final String[] PREFERENCES = {"就业", "考研", "考公", "创业", "还没想好"};
     public static final String[] CATEGORIES = {"就业", "考研", "考公", "创业"};

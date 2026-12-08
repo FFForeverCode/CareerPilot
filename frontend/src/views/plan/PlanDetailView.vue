@@ -33,9 +33,13 @@ watch(() => route.params.id, async (id, _, onCleanup) => {
   else errorMessage.value = result.message
 }, { immediate: true })
 
-const sections = computed(() => plan.value?.content
-  .split(/(【当前情况】|【可选方向】|【在校安排】|【待确认问题】)/)
-  .map((text, index) => ({ text, heading: index % 2 === 1 })) ?? [])
+const planHeading = new RegExp(`(${TEXTS.T09_LIST.join('|')})`)
+const sections = computed(() => (plan.value?.content ?? '')
+  .replace(/^[\t ]*#{1,6}[\t ]+/gm, '')
+  .replace(/(\*\*|__)([^\r\n]+?)\1/g, '$2')
+  .replace(/^([\t ]*)[-*+][\t ]+/gm, '$1• ')
+  .split(planHeading)
+  .map((text, index) => ({ text, heading: index % 2 === 1 })))
 
 function printPlan() {
   window.print()

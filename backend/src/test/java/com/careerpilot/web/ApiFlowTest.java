@@ -164,7 +164,10 @@ class ApiFlowTest {
 
         String incomplete = "【当前情况】只有这一段";
         String headingsOnly = "【当前情况】\n【可选方向】\n【在校安排】\n【待确认问题】";
-        doReturn(incomplete, headingsOnly, good.replace("计算机升学", "库外方向"), good)
+        String unknown = good.replace("计算机升学", "库外方向");
+        String unquoted = unknown.replace("《库外方向》", "库外方向");
+        String mixed = good.replace("《计算机升学》", "《计算机升学》、库外方向");
+        doReturn(incomplete, headingsOnly, unknown, unquoted, mixed, good)
                 .when(modelClient).complete(anyString(), anyString(), anyInt(), anyString());
         MockHttpServletRequestBuilder generation = post("/api/plans").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("{}");
@@ -174,6 +177,11 @@ class ApiFlowTest {
                 .andExpect(jsonPath("$.message").value("方案正文为空，没有保存。"));
         mvc.perform(generation)
                 .andExpect(jsonPath("$.message").value("方案里的方向名称不在方向库：库外方向，没有保存。"));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(generation)
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("【可选方向】必须只列方向库里的《方向名》，没有保存。"));
+        }
         mvc.perform(get("/api/plans").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.count").value(0));
 
