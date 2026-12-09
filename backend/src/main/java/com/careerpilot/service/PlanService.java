@@ -277,6 +277,9 @@ public class PlanService {
         prompt.append("请写一份职业生涯规划方案，必须原样包含这四个标题：【当前情况】【可选方向】【在校安排】【待确认问题】。");
         prompt.append("请输出纯文本，四个标题分别单独一行，不添加 Markdown 标记。");
         prompt.append("【可选方向】只列出至少一个给出的推荐方向，每行一个，统一写成《方向名》。");
+        prompt.append("【在校安排】将计划写成按时间先后排列的 3 至 4 行，每行严格使用“阶段｜重点任务｜阶段成果”格式。");
+        prompt.append("阶段结合学生年级和去向，任务写具体行动，成果写便于检查的交付物或里程碑。");
+        prompt.append("不要输出表头、编号或额外段落，行内只用两个全角竖线分隔字段。");
         prompt.append("请把方向说明放在其他小节。不要写薪资，不要承诺录取。\n");
         SysUser user = users.findById(userId).orElseThrow();
         StudentProfile profile = profileRepository.findByUserId(userId).orElse(null);

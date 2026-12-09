@@ -5,6 +5,8 @@ import { planApi } from '@/api'
 import type { PlanDetail } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { TEXTS } from '@/constants/texts'
+import PlanRoadmap from './PlanRoadmap.vue'
+import { buildPlanRoadmap } from './planRoadmap'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,12 +36,25 @@ watch(() => route.params.id, async (id, _, onCleanup) => {
 }, { immediate: true })
 
 const planHeading = new RegExp(`(${TEXTS.T09_LIST.join('|')})`)
-const sections = computed(() => (plan.value?.content ?? '')
+const scheduleHeading = TEXTS.T09_LIST[2]
+const planParts = computed(() => (plan.value?.content ?? '')
   .replace(/^[\t ]*#{1,6}[\t ]+/gm, '')
   .replace(/(\*\*|__)([^\r\n]+?)\1/g, '$2')
   .replace(/^([\t ]*)[-*+][\t ]+/gm, '$1• ')
-  .split(planHeading)
-  .map((text, index) => ({ text, heading: index % 2 === 1 })))
+  .split(planHeading))
+const sections = computed(() => {
+  const parts = planParts.value
+  const result = []
+  for (let index = 1; index < parts.length; index += 2) {
+    result.push({ heading: parts[index], text: parts[index + 1].trim() })
+  }
+  return result
+})
+const schedule = computed(() => sections.value.find(section => section.heading === scheduleHeading))
+const roadmap = computed(() => buildPlanRoadmap(schedule.value?.text ?? ''))
+const textSections = computed(() => sections.value.filter(section =>
+  section !== schedule.value || !roadmap.value.steps.length || roadmap.value.keepOriginal,
+))
 
 function printPlan() {
   window.print()
@@ -78,11 +93,13 @@ function printPlan() {
         <span>生成时间：{{ plan.createdAt }}</span>
         <span>来源：{{ plan.source === 'mock' ? '模拟回复' : '模型生成' }}</span>
       </div>
-      <div class="plan-content" style="margin-top: 14px">
-        <template v-for="(part, index) in sections" :key="index">
-          <div v-if="part.heading" class="plan-h">{{ part.text }}</div>
-          <template v-else>{{ part.text }}</template>
-        </template>
+      <p v-if="planParts[0].trim()" class="plan-content plan-intro">{{ planParts[0].trim() }}</p>
+      <PlanRoadmap v-if="roadmap.steps.length" :heading="scheduleHeading" :steps="roadmap.steps" />
+      <div class="plan-content plan-sections">
+        <section v-for="(part, index) in textSections" :key="index">
+          <h2 class="plan-h">{{ part.heading }}</h2>
+          <p v-if="part.text">{{ part.text }}</p>
+        </section>
       </div>
     </div>
 
@@ -97,3 +114,21 @@ function printPlan() {
   </div>
   <div v-else class="card"><div class="empty">{{ errorMessage || '正在加载方案…' }}</div></div>
 </template>
+
+<style scoped>
+.plan-intro,
+.plan-sections {
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+
+.plan-sections section + section {
+  margin-top: 18px;
+}
+
+.plan-h {
+  margin-bottom: 4px;
+  font-size: inherit;
+  break-after: avoid;
+}
+</style>
