@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
+    "test:roadmap": "node --test tools/plan-roadmap.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

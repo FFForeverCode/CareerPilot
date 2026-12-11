@@ -55,14 +55,14 @@ async function remove(id: number) {
     <div v-else-if="!data.data.plans.length" class="card"><div class="empty">还没有保存的方案</div></div>
     <div v-else class="plan-list">
       <div v-for="p in data.data.plans" :key="p.id" class="plan-row">
-        <div class="pr-main">
+        <RouterLink class="pr-main" :to="`/plans/${p.id}`">
           <div class="pr-title">方案 #{{ p.id }}</div>
           <div class="pr-meta">
             <span>{{ p.createdAt }}</span>
             <span>来源：{{ p.source === 'mock' ? '模拟回复' : '模型生成' }}</span>
             <span>{{ p.hasComment ? '有评语' : '暂无评语' }}</span>
           </div>
-        </div>
+        </RouterLink>
         <div class="pr-actions">
           <button class="btn btn-ghost btn-sm" type="button" @click="router.push(`/plans/${p.id}`)">查看</button>
           <button class="btn btn-danger btn-sm" type="button" :disabled="deleting" @click="remove(p.id)">删除</button>

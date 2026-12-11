@@ -32,6 +32,10 @@ onMounted(async () => {
 
 async function onSubmit() {
   if (submitting.value) return
+  if (!/^[0-9]{11}$/.test(studentNo.value)) {
+    ElMessage.error('学号必须是 11 位数字。')
+    return
+  }
   submitting.value = true
   try {
     if (isReg.value) {
@@ -109,8 +113,8 @@ async function demoLogin(key: 'student' | 'teacher' | 'admin') {
 
         <form class="stack" @submit.prevent="onSubmit">
           <div class="field">
-            <label>学号<span class="req">*</span></label>
-            <input v-model="studentNo" type="text" inputmode="numeric" maxlength="11" placeholder="11 位数字学号" autocomplete="username" />
+            <label for="student-no">学号<span class="req">*</span></label>
+            <input id="student-no" v-model="studentNo" type="text" inputmode="numeric" maxlength="11" placeholder="学号" autocomplete="username" />
             <span class="hint">学号必须是 11 位数字，全库唯一。</span>
           </div>
           <div class="field">
@@ -132,11 +136,12 @@ async function demoLogin(key: 'student' | 'teacher' | 'admin') {
 
         <p class="auth-switch">
           <template v-if="isReg">
+            已有账号？
             <button class="btn-link" type="button" @click="router.push('/login')">返回登录</button>
           </template>
           <template v-else>
-            还没有账号？
-            <button class="btn-link" type="button" @click="router.push('/login/register')">前往注册</button>
+            没有账号？
+            <button class="btn-link" type="button" @click="router.push('/login/register')">去注册</button>
           </template>
         </p>
 

@@ -40,15 +40,23 @@ watch(
 )
 
 async function refreshAll() {
-  const [announcements, config, stats] = await Promise.all([
-    adminApi.listAnnouncements(), adminApi.getConfig(), adminApi.getStats(), filterLogs(),
+  const [announcements, config] = await Promise.all([
+    adminApi.listAnnouncements(), adminApi.getConfig(), filterLogs(),
   ])
   annData.value = announcements
   cfgData.value = config
-  statsData.value = stats
 }
 
 onMounted(refreshAll)
+
+watch(tab, async (currentTab, _, onCleanup) => {
+  if (currentTab !== 'stats') return
+  let active = true
+  onCleanup(() => { active = false })
+  statsData.value = null
+  const result = await adminApi.getStats()
+  if (active) statsData.value = result
+}, { immediate: true })
 
 async function addAnn() {
   const res = await adminApi.addAnnouncement({ ...annForm })

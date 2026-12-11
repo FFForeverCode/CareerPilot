@@ -113,8 +113,8 @@ onMounted(load)
 
       <div class="card">
         <div class="form-grid">
-          <div class="field"><label>姓名<span class="req">*</span></label><input v-model="form.name" type="text" /></div>
-          <div class="field"><label>年级<span class="req">*</span></label><input v-model="form.grade" type="text" placeholder="如：大三" /></div>
+          <div class="field"><label for="profile-name">姓名<span class="req">*</span></label><input id="profile-name" v-model="form.name" type="text" placeholder="姓名" /></div>
+          <div class="field"><label for="profile-grade">年级<span class="req">*</span></label><input id="profile-grade" v-model="form.grade" type="text" placeholder="年级" /></div>
           <div class="field"><label>专业<span class="req">*</span></label><input v-model="form.major" type="text" /></div>
           <div class="field">
             <label>去向偏好<span class="req">*</span></label>

@@ -14,6 +14,7 @@ const auth = useAuthStore()
 const detail = ref<PlanDetail | null>(null)
 const errorMessage = ref('')
 const plan = computed(() => detail.value?.plan)
+const sourceLabel = computed(() => plan.value?.source === 'mock' ? '模拟回复' : '模型生成')
 const comment = computed(() => detail.value?.comment)
 const ownerName = computed(() => detail.value?.ownerName || (auth.role === 'student' ? auth.user?.realName : ''))
 const teacherName = computed(() => detail.value?.teacherName)
@@ -86,12 +87,12 @@ function printPlan() {
     <div class="card" style="margin-top: 14px">
       <div class="plan-sheet-head">
         <div class="ps-title">职业生涯规划方案</div>
-        <div class="ps-sub">{{ TEXTS.T02 }} · {{ plan.createdAt }} · {{ TEXTS.T01 }}</div>
+        <div class="ps-sub">{{ TEXTS.T02 }} · {{ plan.createdAt }} · 来源：{{ sourceLabel }} · {{ TEXTS.T01 }}</div>
       </div>
       <div class="plan-meta no-print">
         <span>学生：{{ ownerName }}</span>
         <span>生成时间：{{ plan.createdAt }}</span>
-        <span>来源：{{ plan.source === 'mock' ? '模拟回复' : '模型生成' }}</span>
+        <span>来源：{{ sourceLabel }}</span>
       </div>
       <p v-if="planParts[0].trim()" class="plan-content plan-intro">{{ planParts[0].trim() }}</p>
       <PlanRoadmap v-if="roadmap.steps.length" :heading="scheduleHeading" :steps="roadmap.steps" />

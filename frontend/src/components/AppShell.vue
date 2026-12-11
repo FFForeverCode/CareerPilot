@@ -69,12 +69,20 @@ async function onReset() {
         <RouterLink
           v-for="item in props.navItems"
           :key="item.key"
-          class="nav-item"
-          :class="{ active: activeKey === item.key }"
           :to="item.path"
+          custom
+          v-slot="{ href, navigate }"
         >
-          <span class="dot" />
-          {{ item.label }}
+          <a
+            :href="href"
+            class="nav-item"
+            :class="{ active: activeKey === item.key }"
+            :aria-current="activeKey === item.key ? 'page' : undefined"
+            @click="navigate"
+          >
+            <span class="dot" />
+            {{ item.label }}
+          </a>
         </RouterLink>
       </nav>
       <div class="sidebar-foot">

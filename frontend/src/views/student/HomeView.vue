@@ -101,7 +101,7 @@ function typeName(code: string) {
               <div class="st-sub">未测评也可以进入对话页。</div>
             </span>
             <span class="st-flag">
-              <button class="btn btn-primary btn-sm" type="button" @click="router.push('/chat')">进入对话</button>
+              <button class="btn btn-primary btn-sm" type="button" @click="router.push('/chat')">继续对话</button>
             </span>
           </div>
         </div>

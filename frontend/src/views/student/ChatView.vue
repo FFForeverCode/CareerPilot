@@ -149,20 +149,18 @@ async function generate() {
           <button class="btn btn-ghost btn-sm" type="button" :disabled="busy" @click="createSession">新建会话</button>
         </div>
         <div class="session-list">
-          <button
+          <div
             v-for="s in sessions"
             :key="s.id"
             class="session-item"
             :class="{ active: sessionId === s.id }"
-            type="button"
-            @click="!busy && (sessionId = s.id)"
           >
-            <span class="s-title">{{ s.title }}</span>
-            <span class="s-meta">{{ s.createdAt }}</span>
-            <span class="s-del">
-              <button class="btn btn-plain btn-sm" type="button" :disabled="busy" @click.stop="removeSession(s.id)">删除</button>
-            </span>
-          </button>
+            <button class="session-open" type="button" :aria-pressed="sessionId === s.id" :disabled="busy" @click="sessionId = s.id">
+              <span class="s-title">{{ s.title }}</span>
+              <span class="s-meta">{{ s.createdAt }}</span>
+            </button>
+            <button class="btn btn-plain btn-sm s-del" type="button" :disabled="busy" @click="removeSession(s.id)">删除会话</button>
+          </div>
           <div v-if="!sessions.length" class="empty">还没有会话</div>
         </div>
       </div>
